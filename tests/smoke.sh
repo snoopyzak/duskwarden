@@ -60,6 +60,11 @@ adb shell cmd statusbar collapse
 adb shell am start -W -n $P/.MainActivity
 for _ in $(seq 15); do state | grep -q '"xp":10' && break; sleep 2; done
 state | grep -q '"xp":10'; echo 'ok: Done on the notification finished the task'
-adb exec-out screencap -p > smoke/4-done.png
+for _ in $(seq 10); do
+  adb exec-out screencap -p > smoke/4-done.png
+  if [ $(stat -c %s smoke/4-done.png) -gt 120000 ]; then break; fi # a blank screen is far smaller
+  sleep 1
+done
+[ $(stat -c %s smoke/4-done.png) -gt 120000 ]; echo 'ok: the app draws after a cold start'
 if adb logcat -d | grep -E "FATAL EXCEPTION|chromium.*Uncaught"; then exit 1; fi
 echo 'ok: no crashes'
