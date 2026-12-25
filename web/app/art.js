@@ -1,7 +1,7 @@
 // Vesper, the Duskwarden: an original character drawn for this app.
 // `rank` (0-6) adds wisps, a brighter lantern and, later, the owl companion and antlers.
 function heroArt(rank) {
-  const wisps = [[70, 210], [322, 150], [104, 118], [352, 236], [40, 140], [296, 88]].slice(0, rank)
+  const wisps = [[62, 96], [322, 150], [104, 118], [352, 236], [40, 140], [296, 88]].slice(0, rank)
     .map(([x, y], i) => `<g class="wisp" style="animation-delay:${-i * 1.3}s"><circle cx="${x}" cy="${y}" r="13" fill="url(#gl)"/><path d="M${x} ${y - 9}q6 7 0 13q-6-6 0-13z" fill="#d9fff3"/></g>`).join('');
   const antlers = rank >= 5 ? `<g fill="none" stroke="#c8d6df" stroke-width="4" stroke-linecap="round"><path d="M176 92C160 74 158 56 140 46M164 73C152 70 146 72 136 66M158 60C158 50 154 42 156 32"/><path d="M214 92C230 74 232 56 250 46M226 73C238 70 244 72 254 66M232 60C232 50 236 42 234 32"/></g>` : '';
   const owl = rank >= 3 ? `<g transform="translate(126 134)"><path d="M0 14C0-4 26-4 26 14C28 32 20 42 13 42C5 42-2 32 0 14z" fill="#31455a"/><path d="M1 6L4-6L11 1M25 6L22-6L15 1" fill="#31455a"/><path d="M6 24q7 12 14 0q-1 14-7 16q-6-2-7-16z" fill="#6b8597"/><circle cx="8" cy="12" r="5" fill="#ffb38a"/><circle cx="18" cy="12" r="5" fill="#ffb38a"/><circle cx="8" cy="12" r="2" fill="#0a1218"/><circle cx="18" cy="12" r="2" fill="#0a1218"/><path d="M13 14l-2 4h4z" fill="#ff7d56"/></g>` : '';

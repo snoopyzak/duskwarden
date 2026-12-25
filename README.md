@@ -52,6 +52,6 @@ For a signed release, create `android/keystore.properties` with `storeFile`, `st
 | `android` | The Android shell: storage, alarms, notifications, sharing |
 | `tests` | Logic tests and the emulator check that CI runs |
 
-Run the logic tests with `node --test tests/`.
+Run the logic tests with `node --test tests/logic.test.js`.
 
 The bundled fonts, Chakra Petch and Barlow, use the SIL Open Font License. Their licences are in `web/app/fonts`.
