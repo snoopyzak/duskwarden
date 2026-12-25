@@ -9,9 +9,9 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb logcat -c
 
-# A task due two minutes from now, on the device's own clock.
+# A task due about three minutes from now, on the device's own clock.
 now=$(adb shell date +%s | tr -d '\r')
-at=$((now + 120))
+at=$((now + 180))
 day=$(adb shell date -d @$at +%Y-%m-%d | tr -d '\r'); time=$(adb shell date -d @$at +%H:%M | tr -d '\r')
 printf '{"v":1,"tasks":[{"id":"smoke","title":"Smoke task","date":"%s","time":"%s","pri":1,"repeat":[]}]}' "$day" "$time" > /tmp/state.json
 adb push /tmp/state.json /data/local/tmp/state.json
@@ -23,13 +23,21 @@ adb shell run-as $P cp /data/local/tmp/state.json files/state.json
 adb shell "am start -W -a android.intent.action.SEND -t text/plain -n $P/.MainActivity --es android.intent.extra.TEXT 'Shared note'"
 for _ in $(seq 20); do state | grep -q 'Shared note' && break; sleep 2; done
 state | grep -q 'Shared note'; echo 'ok: shared text became a note'
+sleep 6 # let the "Saved" message go, so only Back can change the screen
 adb exec-out screencap -p > smoke/1-notes.png
-adb shell input keyevent BACK; sleep 2
-adb exec-out screencap -p > smoke/2-tasks.png
+adb shell input keyevent BACK
+for _ in $(seq 10); do
+  sleep 2; adb exec-out screencap -p > smoke/2-tasks.png
+  # Ignore the status bar clock by comparing which screen is much larger: Tasks has the hero art.
+  if [ $(stat -c %s smoke/2-tasks.png) -gt $(($(stat -c %s smoke/1-notes.png) * 3 / 2)) ]; then break; fi
+done
+[ $(stat -c %s smoke/2-tasks.png) -gt $(($(stat -c %s smoke/1-notes.png) * 3 / 2)) ]
+adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q $P; echo 'ok: Back returns to Tasks'
 
 # Leave and kill the process; the alarm must survive.
 adb shell input keyevent HOME; sleep 2
-adb shell am kill $P; sleep 1
+pid=$(adb shell pidof $P | tr -d '\r')
+adb shell run-as $P kill -9 $pid; sleep 1 # unlike force-stop, this keeps alarms, as Android does when it reclaims memory
 if adb shell pidof $P; then echo 'app process still running'; exit 1; fi
 for _ in $(seq 40); do adb shell dumpsys notification --noredact | grep -q 'Smoke task' && break; sleep 4; done
 adb shell dumpsys notification --noredact | grep -q 'Smoke task'; echo 'ok: reminder rang with the app closed'
