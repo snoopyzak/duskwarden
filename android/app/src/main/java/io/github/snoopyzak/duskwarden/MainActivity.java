@@ -1,0 +1,138 @@
+package io.github.snoopyzak.duskwarden;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONException;
+
+public final class MainActivity extends Activity {
+    private static final int PICK = 1, EXPORT = 2;
+    private WebView web;
+    private ValueCallback<Uri[]> picked;
+    private String exportText, shared;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        if (saved == null) readShare(getIntent());
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(getColor(R.color.night));
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.night));
+        root.addView(web);
+        // Keep the page clear of the system bars, the camera cutout and the keyboard.
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((v, in) -> {
+                Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        setContentView(root);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (picked != null) picked.onReceiveValue(null);
+                picked = cb;
+                boolean image = p.getAcceptTypes().length > 0 && p.getAcceptTypes()[0].startsWith("image");
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(image ? "image/*" : "*/*");
+                try { startActivityForResult(i, PICK); }
+                catch (ActivityNotFoundException e) { picked = null; return false; }
+                return true;
+            }
+        });
+        web.addJavascriptInterface(new Bridge(), "Native");
+        web.loadUrl("file:///android_asset/index.html");
+        if (Build.VERSION.SDK_INT >= 33)
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::back);
+    }
+
+    private void readShare(Intent i) {
+        if (Intent.ACTION_SEND.equals(i.getAction())) shared = i.getStringExtra(Intent.EXTRA_TEXT);
+    }
+
+    private void back() {
+        web.evaluateJavascript("window.goBack ? goBack() : false", r -> { if (!"true".equals(r)) moveTaskToBack(true); });
+    }
+
+    @Override public void onBackPressed() { back(); }
+
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); readShare(i); }
+
+    /** Also runs when the notification shade closes, so "Done" shows at once. */
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) web.evaluateJavascript("window.appResume && appResume()", null);
+    }
+
+    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (code == PICK && picked != null) {
+            picked.onReceiveValue(uri == null ? null : new Uri[]{uri});
+            picked = null;
+        } else if (code == EXPORT && uri != null && exportText != null) {
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                out.write(exportText.getBytes(StandardCharsets.UTF_8));
+                Toast.makeText(this, "Backup saved", Toast.LENGTH_SHORT).show();
+            } catch (IOException e) { Toast.makeText(this, "Backup failed", Toast.LENGTH_LONG).show(); }
+            exportText = null;
+        }
+    }
+
+    /** Called from app.js. The page is bundled with the app and no other page can load. */
+    private final class Bridge {
+        @JavascriptInterface public String load() { return Store.read(MainActivity.this, Store.STATE, ""); }
+        @JavascriptInterface public void save(String s) { Store.write(MainActivity.this, Store.STATE, s); }
+        @JavascriptInterface public void sync(String s) throws JSONException { Reminders.sync(MainActivity.this, s); }
+        @JavascriptInterface public String drain() { return Reminders.drain(MainActivity.this); }
+        @JavascriptInterface public String takeShare() { String s = shared; shared = null; return s == null ? "" : s; }
+        @JavascriptInterface public void vibrate(int ms) {
+            getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
+        }
+        @JavascriptInterface public void askNotify() {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 0));
+        }
+        @JavascriptInterface public void test() {
+            Reminders.set(MainActivity.this, System.currentTimeMillis() + 5000, Reminders.intent(MainActivity.this, Reminders.PLAIN, "test", "", "Your reminders work"));
+        }
+        @JavascriptInterface public void focus(double at) {
+            var p = Reminders.intent(MainActivity.this, Reminders.PLAIN, "focus", "", "Focus complete");
+            if (at > 0) Reminders.set(MainActivity.this, (long) at, p); else Reminders.alarms(MainActivity.this).cancel(p);
+        }
+        @JavascriptInterface public void exportFile(String name, String text) {
+            runOnUiThread(() -> {
+                exportText = text;
+                try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), EXPORT); }
+                catch (ActivityNotFoundException e) { Toast.makeText(MainActivity.this, "No file app found", Toast.LENGTH_LONG).show(); }
+            });
+        }
+    }
+}

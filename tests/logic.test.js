@@ -1,0 +1,26 @@
+const { test } = require('node:test'), assert = require('node:assert/strict');
+const L = require('../web/app/logic.js');
+const n = L.today(), T = o => ({ repeat: [], done: {}, skip: [], pri: 1, time: '', ...o });
+test('quick add reads time, day and priority', () => {
+  assert.deepEqual(L.parseQuick('gym 6pm tomorrow !!', n), { title: 'gym', date: L.shift(n, 1), time: '18:00', pri: 3, repeat: [] });
+  assert.equal(L.parseQuick('lunch at 12:30 pm', n).time, '12:30');
+  assert.equal(L.parseQuick('sleep 12am', n).time, '00:00');
+  assert.deepEqual(L.parseQuick('standup 9:15 weekdays', n).repeat, [1, 2, 3, 4, 5]);
+  assert.deepEqual(L.parseQuick('call mum every sunday', n).repeat, [0]);
+  assert.equal(L.fromKey(L.parseQuick('exam on friday', n).date).getDay(), 5);
+});
+test('quick add leaves ordinary words alone', () => {
+  for (const s of ['buy 6 eggs', 'read 20 pages', 'watch the sun set', 'fix bug 13:75', 'meet at 25:00'])
+    assert.equal(L.parseQuick(s, n).title, s);
+});
+test('recurrence, skips and lateness', () => {
+  const t = T({ date: '2026-12-01', repeat: [4] });
+  assert.ok(L.occurs(t, '2026-12-24')); assert.ok(!L.occurs(t, '2026-12-25')); assert.ok(!L.occurs(t, '2026-11-26'));
+  assert.ok(!L.occurs({ ...t, skip: ['2026-12-24'] }, '2026-12-24'));
+  assert.ok(L.isLate(T({ date: '2026-12-01' }), '2026-12-24')); assert.ok(!L.isLate(t, '2026-12-24'));
+});
+test('levels match their thresholds', () => { for (let l = 1; l < 60; l++) { assert.equal(L.levelOf(L.xpAt(l)), l); assert.equal(L.levelOf(L.xpAt(l + 1) - 1), l); } });
+test('streak survives until today is over', () => {
+  assert.equal(L.streakOf({ '2026-12-22': 1, '2026-12-23': 2 }, '2026-12-24'), 2);
+  assert.equal(L.streakOf({ '2026-12-22': 1 }, '2026-12-24'), 0);
+});

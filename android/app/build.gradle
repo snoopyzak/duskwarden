@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+
+// Release signing reads android/keystore.properties, which is never committed.
+def keyFile = rootProject.file('keystore.properties')
+def keys = new Properties()
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
+android {
+    namespace 'io.github.snoopyzak.duskwarden'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.snoopyzak.duskwarden'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+    // The web app is shared with the simulator, so there is one copy of the code.
+    sourceSets.main.assets.srcDirs = ['../../web/app']
+    if (keyFile.exists()) {
+        signingConfigs { release {
+            storeFile file(keys.storeFile); storePassword keys.storePassword
+            keyAlias keys.keyAlias; keyPassword keys.keyPassword
+        } }
+        buildTypes.release.signingConfig signingConfigs.release
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { testImplementation 'junit:junit:4.13.2' }
