@@ -30,7 +30,11 @@ def release(digest):
 open('smoke/latest.json', 'w').write(release('0' * 64))
 open('smoke/good.json', 'w').write(release(hashlib.sha256(b).hexdigest()))
 PY
-python3 -m http.server 8099 -d smoke >/dev/null 2>&1 & trap "kill $!" EXIT
+python3 -m http.server 8099 -d smoke >/dev/null 2>&1 & server=$!
+trap 'adb logcat -d > smoke/logcat-update.txt; kill $server' EXIT
+adb install -r smoke/old.apk
+adb shell pm grant $P android.permission.POST_NOTIFICATIONS
+adb logcat -c
 
 adb shell am start -W -n $P/.MainActivity
 wait_js 'typeof U === "object"'
