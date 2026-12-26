@@ -95,22 +95,23 @@ function levelBar() {
 function taskRow(t, k, late) {
   const d = isDone(t, k), sub = [late && 'From ' + nice(t.date), repeats(t), t.notes.split('\n')[0]].filter(Boolean).join(' · ');
   return `<div class="task p${t.pri} ${d ? 'done' : ''} ${late || (!d && t.time && k === today() && t.time < pad(new Date().getHours()) + ':' + pad(new Date().getMinutes())) ? 'late' : ''}"><button class="chk" data-act="toggle" data-id="${t.id}" data-k="${k}" role="checkbox" aria-checked="${d}" aria-label="${esc(t.title)}"><i></i></button>
-  <button class="body" data-act="edit" data-id="${t.id}"><span dir="auto">${esc(t.title)}</span>${sub ? `<small dir="auto">${esc(sub)}</small>` : ''}</button>${t.time ? `<span class="when">${clock(t.time)}</span>` : ''}</div>`;
+  <button class="body" data-act="edit" data-id="${t.id}"><span dir="auto">${esc(t.title)}</span>${t.pri > 1 && !d ? `<small class="tag">${t.pri === 3 ? 'Urgent' : 'Important'}</small>` : ''}${sub ? `<small dir="auto">${esc(sub)}</small>` : ''}</button>${t.time ? `<span class="when">${clock(t.time)}</span>` : ''}</div>`;
 }
 const V = {
   home() {
     const now = today(), list = tasksOn(S.tasks, day), late = day === now && S.opt.late ? S.tasks.filter(t => isLate(t, now)) : [];
     const left = list.filter(t => !isDone(t, day)).length, h = new Date().getHours(), l = rankOf(levelOf(S.xp));
+    const hm = pad(h) + ':' + pad(new Date().getMinutes()), next = day === now && list.find(t => t.time >= hm && t.time && !isDone(t, now));
     const days = Array.from({ length: 23 }, (_, i) => shift(now, i - 2));
     if (!days.includes(day)) day < days[0] ? days.unshift(day) : days.push(day);
     const head = day === now ? (list.length ? (left ? `${left} to go` : 'Day cleared') : 'A clear night') : fromKey(day).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
     const hi = h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     return `<div id="hero" class="${S.image ? 'photo' : ''}">${heroPic()}<div class="cap"><div><p>${hi}${S.name ? ', ' + esc(S.name) : ''}</p><h1>${head}</h1></div><b style="color:var(--moon)">${RANKS[l][0]}</b></div></div>
-    <div class="upd">${updateCard()}</div>${levelBar()}<div class="row" id="days">${days.map(k => `<button class="day ${S.tasks.some(t => occurs(t, k) && !isDone(t, k)) ? 'has' : ''}" data-act="day" data-k="${k}" aria-pressed="${k === day}">${k === now ? 'Today' : DAYS[fromKey(k).getDay()]}<b>${fromKey(k).getDate()}</b></button>`).join('')}
+    <div class="upd">${updateCard()}</div>${next ? `<button class="next p${next.pri}" data-act="edit" data-id="${next.id}"><span>Next up</span><b dir="auto">${esc(next.title)}</b><span class="when">${clock(next.time)}</span></button>` : ''}${levelBar()}<div class="row" id="days">${days.map(k => `<button class="day ${S.tasks.some(t => occurs(t, k) && !isDone(t, k)) ? 'has' : ''}" data-act="day" data-k="${k}" aria-pressed="${k === day}">${k === now ? 'Today' : DAYS[fromKey(k).getDay()]}<b>${fromKey(k).getDate()}</b></button>`).join('')}
     <label class="day" style="position:relative">Pick<b>${'…'}</b><input type="date" id="jump" aria-label="Go to a date" style="position:absolute;inset:0;opacity:0;width:100%"></label></div>
     <form class="quick" id="quick"><input id="q" autocomplete="off" enterkeyhint="done" placeholder="Try “gym 6pm tomorrow”" aria-label="Quick add a task"><button aria-label="Add task, or open the full form">${ic('plus')}</button></form><div id="hint"></div>
     ${late.length ? `<div class="sec"><h2 style="color:var(--ember)">Carried over</h2><button data-act="movelate">Move to today</button></div>${late.map(t => taskRow(t, t.date, true)).join('')}` : ''}
-    <div class="sec"><h2>${list.length ? nice(day, { weekday: 'long' }) : ''}</h2><button data-act="page" data-p="all">All tasks</button></div>${list.map(t => taskRow(t, day)).join('')}
+    ${S.tasks.length ? `<div class="sec"><h2>${list.length ? nice(day, { weekday: 'long' }) : ''}</h2><button data-act="page" data-p="all">All tasks</button></div>` : ''}${list.map(t => taskRow(t, day)).join('')}
     ${!list.length && !late.length ? `<div class="empty"><h2>Nothing planned</h2><p>Type above, or start a daily habit:</p><div class="chips">${['Drink water 9:00', 'Workout 18:00', 'Study 20:00', 'Read 21:30'].map(x => `<button class="chip" data-act="habit" data-t="${x}">${x.replace(/ [\d:]+$/, '')}</button>`).join('')}</div></div>` : ''}`;
   },
   list() {
@@ -196,7 +197,7 @@ window.onUpdate = u => {
   if (u.state === 'ready' || u.state === 'none') { S.upAt = Date.now(); S.upV = u.v || ''; commit.last = JSON.stringify(S); save(); }
   document.querySelectorAll('.upd').forEach(e => { e.innerHTML = updateCard('full' in e.dataset); });
 };
-const NEWS = ['Alerts you will notice: each priority now has its own sound, vibration and look.', 'Important tasks ring at alarm volume, even when your phone is on silent.', 'Urgent tasks open a full-screen alarm that rings until you answer.', 'Try all three in Profile, Settings, Reminders.'];
+const NEWS = ['Alerts you will notice: each priority now has its own sound, vibration and look.', 'Important tasks ring at alarm volume, even when your phone is on silent.', 'Urgent tasks open a full-screen alarm that rings until you answer.', 'Tasks show their priority, and the next one is pinned at the top of your day.', 'Try all three alerts in Profile, Settings, Reminders.'];
 const HABITS = [['Drink water', '09:00'], ['Workout', '18:00'], ['Study', '20:00'], ['Read', '21:30'], ['Sleep on time', '23:00']];
 let picks = new Set();
 function welcome() {

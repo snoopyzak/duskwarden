@@ -1,7 +1,6 @@
 package io.github.snoopyzak.duskwarden;
 
 import android.app.AlarmManager;
-import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -73,14 +72,13 @@ final class Reminders {
     }
 
     static synchronized void handle(Context c, String action, String id, String date, String title) throws JSONException {
-        NotificationManager m = c.getSystemService(NotificationManager.class);
         if (action.startsWith(PLAIN)) { // "plain1" to "plain3": tests and the focus timer
             int pri = action.charAt(PLAIN.length()) - '0';
             String body = !id.equals("test") ? "Well done. Take a short break." : pri == Alerts.URGENT ? "Urgent tasks ring like this until you answer." : pri == Alerts.IMPORTANT ? "Important tasks sound like this, even on silent." : "Normal tasks sound like this.";
             Alerts.show(c, id, "", title, body, pri, false);
             return;
         }
-        if (action.equals(STOP)) { m.cancel(id, 1); return; }
+        if (action.equals(STOP)) { Alerts.cancel(c, id); return; }
         JSONObject t = find(c, id);
         if (action.equals(QUIET)) {
             Alerts.quiet(c, id, date, title, t != null);
@@ -91,10 +89,10 @@ final class Reminders {
             if (!off(t).contains(date)) Alerts.show(c, id, date, t.getString("title"), t.optString("body"), Math.max(1, Math.min(3, t.optInt("pri", 1))), !t.optBoolean("plain"));
             if (action.equals(RING)) setNext(c, t);
         } else if (action.equals(SNOOZE)) {
-            m.cancel(id, 1);
+            Alerts.cancel(c, id);
             set(c, System.currentTimeMillis() + 600_000, intent(c, SNOOZED, id, date, title));
         } else if (action.equals(DONE)) {
-            m.cancel(id, 1);
+            Alerts.cancel(c, id);
             JSONArray pending = new JSONArray(Store.read(c, Store.PENDING, "[]"));
             Store.write(c, Store.PENDING, pending.put(new JSONObject().put("id", id).put("date", date)).toString());
             JSONArray all = schedule(c);

@@ -42,6 +42,8 @@ final class Alerts {
     /** @param actions whether to offer Done and Snooze; tests and timers only need Stop. */
     static void show(Context c, String id, String date, String title, String body, int pri, boolean actions) {
         createChannels(c);
+        // Android opens the full-screen alarm only for a new notification, never for one that replaces another.
+        cancel(c, id);
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(c, IDS[pri]).setSmallIcon(R.drawable.ic_notify).setColor(COLORS[pri])
                 .setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
@@ -61,14 +63,20 @@ final class Alerts {
             n.flags |= Notification.FLAG_INSISTENT; // repeat the sound until it is answered
             Reminders.set(c, System.currentTimeMillis() + RING_FOR, Reminders.intent(c, Reminders.QUIET, id, date, title));
         }
-        c.getSystemService(NotificationManager.class).notify(id, 1, n);
+        c.getSystemService(NotificationManager.class).notify(id, (int) (System.currentTimeMillis() / 100), n);
+    }
+
+    /** Clears a task's alert and its pending "missed" note. */
+    static void cancel(Context c, String id) {
+        NotificationManager m = c.getSystemService(NotificationManager.class);
+        for (var s : m.getActiveNotifications()) if (id.equals(s.getTag())) m.cancel(id, s.getId());
+        Reminders.alarms(c).cancel(Reminders.intent(c, Reminders.QUIET, id, "", ""));
     }
 
     /** After two minutes of ringing, leave a silent note instead so the task is not lost. */
     static void quiet(Context c, String id, String date, String title, boolean actions) {
         NotificationManager m = c.getSystemService(NotificationManager.class);
         for (var s : m.getActiveNotifications()) if (id.equals(s.getTag())) {
-            m.cancel(id, 1);
             show(c, id, date, title, "Missed alarm", INFO, actions);
             return;
         }
