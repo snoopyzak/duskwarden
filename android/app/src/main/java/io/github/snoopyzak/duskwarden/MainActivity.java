@@ -43,6 +43,7 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (saved == null) readIntent(getIntent());
+        else { shared = saved.getString("shared"); shortcut = saved.getString("shortcut"); }
         root = new FrameLayout(this);
         web = new WebView(this);
         root.addView(web);
@@ -93,6 +94,13 @@ public final class MainActivity extends Activity {
             int bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             getWindow().getInsetsController().setSystemBarsAppearance(light ? bars : 0, bars);
         } else root.setSystemUiVisibility(light ? now | dark : now & ~dark);
+    }
+
+    /** Android may restart this screen before the page has taken what was shared with it. */
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("shared", shared);
+        out.putString("shortcut", shortcut);
     }
 
     private void readIntent(Intent i) {
