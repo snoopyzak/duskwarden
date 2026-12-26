@@ -97,6 +97,8 @@ public final class MainActivity extends Activity {
         if (focus) web.evaluateJavascript("window.appResume && appResume()", null);
     }
 
+    @Override protected void onResume() { super.onResume(); AlarmService.silence(this); }
+
     private void settings(Intent i) {
         runOnUiThread(() -> {
             try { startActivity(i); }

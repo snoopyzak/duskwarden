@@ -15,7 +15,7 @@ import org.json.JSONObject;
 
 /** Sets one alarm per task: its next occurrence. Each alarm sets the following one when it rings. */
 final class Reminders {
-    static final String RING = "ring", SNOOZED = "snoozed", DONE = "done", SNOOZE = "snooze", PLAIN = "plain", STOP = "stop", QUIET = "quiet";
+    static final String RING = "ring", SNOOZED = "snoozed", DONE = "done", SNOOZE = "snooze", PLAIN = "plain", STOP = "stop";
 
     static synchronized void sync(Context c, String json) throws JSONException {
         JSONArray next = new JSONArray(json);
@@ -80,10 +80,6 @@ final class Reminders {
         }
         if (action.equals(STOP)) { Alerts.cancel(c, id); return; }
         JSONObject t = find(c, id);
-        if (action.equals(QUIET)) {
-            Alerts.quiet(c, id, date, title, t != null);
-            return;
-        }
         if (action.equals(RING) || action.equals(SNOOZED)) {
             if (t == null) return;
             if (!off(t).contains(date)) Alerts.show(c, id, date, t.getString("title"), t.optString("body"), Math.max(1, Math.min(3, t.optInt("pri", 1))), !t.optBoolean("plain"));

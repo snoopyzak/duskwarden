@@ -38,6 +38,7 @@ public final class AlarmActivity extends Activity {
     private void fill() {
         timer.removeCallbacksAndMessages(null);
         timer.postDelayed(this::finish, Alerts.RING_FOR);
+        if (AlarmService.current != null) closeWhenAnswered();
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER);
@@ -67,6 +68,11 @@ public final class AlarmActivity extends Activity {
         root.setBackgroundColor(getColor(R.color.night));
         root.addView(col);
         setContentView(root);
+    }
+
+    /** Closes this screen when the alarm is answered from the notification instead. */
+    private void closeWhenAnswered() {
+        timer.postDelayed(() -> { if (AlarmService.current == null) finish(); else closeWhenAnswered(); }, 500);
     }
 
     private void text(LinearLayout to, String s, int size, int color, boolean bold) {

@@ -23,15 +23,16 @@ until_true 'shown alert_important_1'; adb exec-out screencap -p > smoke/alert-2.
 js 'S.tasks.push(newTask({ id: "urgent", title: "Submit the form", date: today(), time: "00:00", pri: 3, repeat: [] })); commit(); N.test(3)' >/dev/null
 adb shell input keyevent SLEEP
 until_true 'adb shell dumpsys activity activities | grep ResumedActivity | grep -q AlarmActivity'; echo 'ok: urgent alert wakes the phone full screen'
-sleep 8; playing USAGE_ALARM || { sleep 1; playing USAGE_ALARM; }; echo 'ok: it keeps ringing'
+adb shell cmd notification post -t Other other 'A message from another app' >/dev/null
+sleep 8; playing USAGE_ALARM || { sleep 1; playing USAGE_ALARM; }; echo 'ok: it keeps ringing while other apps notify'
 adb exec-out screencap -p > smoke/alert-3.png
 adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null; adb pull /data/local/tmp/ui.xml smoke/ui.xml >/dev/null
 xy=$(python3 -c "
 import re
 m=re.search(r'text=\"Stop\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',open('smoke/ui.xml').read())
 a,b,c,d=map(int,m.groups()); print((a+c)//2,(b+d)//2)")
-adb shell input tap $xy; until_true '! shown alert_urgent_1'; sleep 3
+adb shell input tap $xy; until_true '! shown alarm_1'; sleep 3
 if playing USAGE_ALARM; then echo 'still ringing after Stop'; exit 1; fi; echo 'ok: Stop silences it'
-adb shell dumpsys notification --noredact | grep -E 'alert_(normal|important|urgent)_1' | grep -oE "mId='[^']*'|mSound=[^,]*|mVibrationPattern=[^]]*\]|mVibrationEnabled=[a-z]*" | sort -u
+adb shell dumpsys notification --noredact | grep -E '(alert_(normal|important|urgent)|alarm)_1' | grep -oE "mId='[^']*'|mSound=[^,]*|mVibrationPattern=[^]]*\]|mVibrationEnabled=[a-z]*" | sort -u
 if adb logcat -d | grep -E "FATAL EXCEPTION|chromium.*Uncaught"; then exit 1; fi
 echo 'ok: no crashes'
