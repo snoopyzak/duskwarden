@@ -32,3 +32,19 @@ test('streak survives until today is over', () => {
   assert.equal(L.streakOf({ '2026-12-22': 1, '2026-12-23': 2 }, '2026-12-24'), 2);
   assert.equal(L.streakOf({ '2026-12-22': 1 }, '2026-12-24'), 0);
 });
+
+const K = require('../web/app/look.js');
+test('a saved look keeps good choices and drops anything unknown', () => {
+  const d = K.cleanLook();
+  assert.equal(d.theme, 'moonlit'); assert.deepEqual(K.cleanLook('x'), d); assert.deepEqual(K.cleanLook(null), d);
+  const l = K.cleanLook({ theme: 'frost', check: 'circle', acc: '#12abEF', dim: 40, font: '<b>', scene: 7 });
+  assert.deepEqual([l.theme, l.check, l.acc, l.dim, l.font, l.scene], ['frost', 'circle', '#12abEF', 40, 'sharp', 'moon']);
+  assert.equal(K.cleanLook({ acc: 'red;}' }).acc, ''); assert.equal(K.cleanLook({ dim: 500 }).dim, 90);
+});
+test('text stays readable in every theme, with any accent', () => {
+  for (const theme of K.LOOK.theme) for (const acc of ['', ...K.ACCENTS, '#000000', '#ffffff', '#0000ff', '#777777']) {
+    const c = K.colors(K.cleanLook({ theme, acc }));
+    for (const [n, a, b] of [['ink', c.ink, c.bg], ['ink on card', c.ink, c.up], ['ink on chip', c.ink, c.up2], ['dim', c.dim, c.bg], ['dim on card', c.dim, c.up], ['on accent', c.on, c.acc], ['accent text', c.acct, c.up], ['accent text on page', c.acct, c.bg], ['on hot', c.onhot, c.hot], ['late', c.hott, c.up], ['important', c.p2t, c.p2], ['urgent', c.p3t, c.p3]])
+      assert.ok(K.contrast(a, b) >= 4.5, `${theme} ${acc} ${n}: ${K.contrast(a, b).toFixed(2)}`);
+  }
+});

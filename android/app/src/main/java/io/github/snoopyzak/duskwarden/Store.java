@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 
 /** Small text files in private storage, written atomically so a crash cannot corrupt them. */
 final class Store {
-    static final String STATE = "state.json", SCHEDULE = "schedule.json", PENDING = "pending.json", FOCUS = "focus.txt";
+    static final String STATE = "state.json", SCHEDULE = "schedule.json", PENDING = "pending.json", FOCUS = "focus.txt", PAINT = "paint.txt";
 
     static synchronized String read(Context c, String name, String fallback) {
         try { return new String(new AtomicFile(new File(c.getFilesDir(), name)).readFully(), StandardCharsets.UTF_8); }

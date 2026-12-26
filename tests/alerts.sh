@@ -55,6 +55,14 @@ echo 'ok: opening the app does not silence it, and shows Dismiss'; adb exec-out 
 js 'document.querySelector("#timeup .btn").click()' >/dev/null; until_true '! shown alarm_1'; sleep 3
 if playing USAGE_ALARM; then echo 'still ringing after Dismiss'; exit 1; fi
 [ "$(js 'S.focusMin === 1 && !S.focus && document.querySelector("#timeup").hidden')" = true ]; echo 'ok: Dismiss ends it, and the minute counts'
+
+# Look: a chosen theme is kept after the app is killed.
+js 'A.look({ k: "theme", v: "dawn" }); A.look({ k: "rows", v: "cards" })' >/dev/null; sleep 2; adb exec-out screencap -p > smoke/look-1-dawn.png
+adb shell input keyevent HOME; sleep 1; adb shell run-as $P kill -9 $(adb shell pidof $P | tr -d '\r'); sleep 1; adb shell am start -W -n $P/.MainActivity
+until_true '[ "$(js "typeof S" 2>/dev/null)" = object ]'
+[ "$(js 'S.look.theme + getComputedStyle(document.documentElement).getPropertyValue("--bg")')" = 'dawn#f7efe6' ]; sleep 2
+adb exec-out screencap -p > smoke/look-2-restart.png; echo 'ok: the chosen look survives a restart'
+js 'A.page({ p: "look" })' >/dev/null; sleep 1; adb exec-out screencap -p > smoke/look-3-page.png
 adb shell dumpsys notification --noredact | grep -E '(alert_(normal|important|urgent)|alarm)_1' | grep -oE "mId='[^']*'|mSound=[^,]*|mVibrationPattern=[^]]*\]|mVibrationEnabled=[a-z]*" | sort -u
 if adb logcat -d | grep -E "FATAL EXCEPTION|chromium.*Uncaught"; then exit 1; fi
 echo 'ok: no crashes'

@@ -7,6 +7,7 @@ import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -15,7 +16,9 @@ import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
+import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -31,6 +34,7 @@ import org.json.JSONException;
 
 public final class MainActivity extends Activity {
     private static final int PICK = 1, EXPORT = 2;
+    private FrameLayout root;
     private WebView web;
     private ValueCallback<Uri[]> picked;
     private String exportText, shared, shortcut;
@@ -39,10 +43,8 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (saved == null) readIntent(getIntent());
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(getColor(R.color.night));
+        root = new FrameLayout(this);
         web = new WebView(this);
-        web.setBackgroundColor(getColor(R.color.night));
         root.addView(web);
         // Keep the page clear of the system bars, the camera cutout and the keyboard.
         if (Build.VERSION.SDK_INT >= 30) {
@@ -54,6 +56,8 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(root);
+        String[] last = Store.read(this, Store.PAINT, "#0B1319 dark").split(" "); // the theme used last time
+        paint(Color.parseColor(last[0]), last[1].equals("light"));
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setBlockNetworkLoads(true); // only Updater goes online, never the page
         Updater.listen(o -> runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("onUpdate(" + o + ")", null); }));
@@ -76,6 +80,19 @@ public final class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
         if (Build.VERSION.SDK_INT >= 33)
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::back);
+    }
+
+    /** Gives the system bars and the space behind the page the colour of the current theme. */
+    private void paint(int back, boolean light) {
+        root.setBackgroundColor(back);
+        web.setBackgroundColor(back);
+        getWindow().setStatusBarColor(back);
+        getWindow().setNavigationBarColor(back);
+        int dark = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR, now = root.getSystemUiVisibility();
+        if (Build.VERSION.SDK_INT >= 30) {
+            int bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(light ? bars : 0, bars);
+        } else root.setSystemUiVisibility(light ? now | dark : now & ~dark);
     }
 
     private void readIntent(Intent i) {
@@ -127,6 +144,11 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String load() { return Store.read(MainActivity.this, Store.STATE, ""); }
         @JavascriptInterface public void save(String s) { Store.write(MainActivity.this, Store.STATE, s); }
         @JavascriptInterface public void sync(String s) throws JSONException { Reminders.sync(MainActivity.this, s); }
+        @JavascriptInterface public void paint(String back, boolean light) {
+            int color = Color.parseColor(back);
+            Store.write(MainActivity.this, Store.PAINT, back + (light ? " light" : " dark"));
+            runOnUiThread(() -> MainActivity.this.paint(color, light));
+        }
         @JavascriptInterface public String drain() { return Reminders.drain(MainActivity.this); }
         @JavascriptInterface public String takeShare() { String s = shared; shared = null; return s == null ? "" : s; }
         @JavascriptInterface public String takeShortcut() { String s = shortcut; shortcut = null; return s == null ? "" : s; }
