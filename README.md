@@ -22,8 +22,9 @@ Requires Android 8.0 or newer.
 - **Checklists** you can reuse, duplicate, or fill by pasting several lines.
 - **Notes** with search and pinning. Share text from any app to save it here.
 - **All tasks** in one searchable list, and a morning reminder to plan the day.
-- **Focus timer** with pause, streaks, levels and a seven-day chart.
-- **Your own hero picture**, plus backup and restore to a file.
+- **Focus timer** that counts down in the notification panel with the app closed, then rings until you dismiss it. Streaks, levels and a seven-day chart too.
+- **Make it yours:** 8 themes, any accent colour, four skies, animated or plain backgrounds, your own pictures, text size, task style and more.
+- **Backup and restore** to a file.
 
 The app works offline and has no accounts, ads or tracking. It goes online only to look for updates on GitHub, which you can switch off.
 
