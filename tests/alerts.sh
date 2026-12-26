@@ -56,6 +56,9 @@ js 'document.querySelector("#timeup .btn").click()' >/dev/null; until_true '! sh
 if playing USAGE_ALARM; then echo 'still ringing after Dismiss'; exit 1; fi
 [ "$(js 'S.focusMin === 1 && !S.focus && document.querySelector("#timeup").hidden')" = true ]; echo 'ok: Dismiss ends it, and the minute counts'
 
+# The icon as the launcher draws it.
+adb shell input keyevent HOME; sleep 1; adb shell input swipe 540 1900 540 500 300; sleep 3; adb exec-out screencap -p > smoke/icon-launcher.png; adb shell input keyevent HOME; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 1
+
 # Look: a chosen theme is kept after the app is killed.
 js 'A.look({ k: "theme", v: "dawn" }); A.look({ k: "rows", v: "cards" })' >/dev/null; sleep 2; adb exec-out screencap -p > smoke/look-1-dawn.png
 adb shell input keyevent HOME; sleep 1; adb shell run-as $P kill -9 $(adb shell pidof $P | tr -d '\r'); sleep 1; adb shell am start -W -n $P/.MainActivity

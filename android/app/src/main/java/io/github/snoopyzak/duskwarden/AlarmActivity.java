@@ -45,12 +45,7 @@ public final class AlarmActivity extends Activity {
         col.setGravity(Gravity.CENTER);
         col.setPadding(dp(28), dp(56), dp(28), dp(40));
         ImageView art = new ImageView(this);
-        art.setImageResource(R.drawable.ic_fg);
-        GradientDrawable moon = new GradientDrawable();
-        moon.setShape(GradientDrawable.OVAL);
-        moon.setColor(0xFFDCEBE0);
-        art.setBackground(moon);
-        art.setClipToOutline(true);
+        art.setImageResource(R.mipmap.ic_launcher);
         col.addView(art, new LinearLayout.LayoutParams(dp(170), dp(170)));
         text(col, DateFormat.getTimeFormat(this).format(new Date()), 60, 0xFFEAF4F1, true);
         text(col, focus ? "Focus timer" : "Urgent", 18, 0xFFFF8259, true);
