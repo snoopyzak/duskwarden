@@ -57,8 +57,17 @@ for _ in $(seq 30); do adb shell dumpsys package $P | grep -q 'versionName=9.9.9
 adb shell dumpsys package $P | grep -q 'versionName=9.9.9'; echo 'ok: the app updated itself'
 for _ in $(seq 10); do adb shell dumpsys notification --noredact | grep -q 'Duskwarden is up to date' && break; sleep 2; done
 adb shell dumpsys notification --noredact | grep -q 'Duskwarden is up to date'; echo 'ok: a notification offers to reopen it'
-adb shell am start -W -n $P/.MainActivity
-wait_js 'VERSION === "9.9.9" && S.name === "Keeps data" && document.querySelector("#sheet").textContent.includes("new in 9.9.9")'; echo 'ok: data survived the update'
+# The emulator's Play services sometimes crash and take connected apps down, so reopen if needed.
+grep_dead() { adb logcat -d | grep -q 'in dying proc com.google.android.gms'; }
+for _ in $(seq 20); do
+  if ! adb shell pidof $P >/dev/null || ! adb shell dumpsys activity activities | grep ResumedActivity | grep -q $P; then adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 4; fi
+  seen=$(js 'JSON.stringify([VERSION, S.name, S.ver])' || true); echo "after update: $seen"
+  if [ "$seen" = '["9.9.9","Keeps data","9.9.9"]' ]; then break; fi
+  sleep 3
+done
+[ "$seen" = '["9.9.9","Keeps data","9.9.9"]' ]; echo 'ok: data survived the update'
+if grep_dead; then echo 'note: Play services crashed on the emulator, skipping the first-open message'
+else [ "$(js 'document.querySelector("#sheet").textContent.includes("new in 9.9.9")')" = true ]; echo 'ok: it says what is new'; fi
 
 # Look at every screen on a real device.
 js 'hide(); A.rankok(); S = fresh(); demo(); commit()' >/dev/null
