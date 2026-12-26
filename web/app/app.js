@@ -28,7 +28,7 @@ const clean = o => {                            // accept only well-formed data 
 };
 let S = fresh();
 try { S = clean(JSON.parse((N ? N.load() : localStorage.getItem('duskwarden')) || 'null')); } catch { /* start fresh */ }
-let tab = 'home', day = today(), seen = today(), openList = null, query = '', sheet = null, undo = null, focusLen = 25;
+let tab = 'home', day = today(), seen = today(), openList = null, query = '', sheet = null, undo = null, focusLen = 30;
 
 function demo() {
   const n = today(), t = (title, time, pri, repeat = [], date = n, done = {}) => ({ id: uid(), title, notes: '', date, time, pri, repeat, lead: 0, remind: true, done, skip: [] });
@@ -128,7 +128,7 @@ const V = {
     const f = S.focus;
     return `<header class="top"><h1>Focus</h1></header><p class="dim">One task, one lantern. You earn 1 XP for every minute you finish.</p>
     <div class="dial"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="90" fill="none" stroke="#1c303b" stroke-width="10"/><circle id="arc" cx="100" cy="100" r="90" fill="none" stroke="#6cf2cb" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="100 100"/></svg><div class="num"><span id="left">${focusLen}:00</span><small>${f ? 'Keep going' : 'Ready'}</small></div></div>
-    ${f ? '<button class="btn full bad" data-act="stopfocus">Stop early</button>' : `<div class="seg">${[5, 15, 25, 45, 60].map(m => `<button class="chip" data-act="len" data-m="${m}" aria-pressed="${m === focusLen}">${m} min</button>`).join('')}</div><button class="btn go full" data-act="startfocus">Start focus</button>`}
+    ${f ? '<button class="btn full bad" data-act="stopfocus">Stop early</button>' : `<div class="seg">${[5, 15, 30, 45, 60].map(m => `<button class="chip" data-act="len" data-m="${m}" aria-pressed="${m === focusLen}">${m} min</button>`).join('')}</div><button class="btn go full" data-act="startfocus">Start focus</button>`}
     <p class="dim" style="text-align:center;margin-top:18px">${S.focusMin} minutes focused so far</p>`;
   },
   me() {
