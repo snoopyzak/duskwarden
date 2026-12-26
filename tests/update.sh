@@ -38,7 +38,10 @@ adb logcat -c
 
 adb shell am start -W -n $P/.MainActivity
 wait_js 'typeof U === "object"'
-js 'S.name = "Keeps data"; commit(); A.check()'
+# Finish the welcome screen as a person would, with a name and one habit.
+js 'document.querySelector("#wname").value = "Keeps data"; document.querySelector("[data-act=pick]").click(); document.querySelector("#fwelcome .go").click()'
+wait_js 'S.ver === VERSION && S.tasks.length === 1'; echo 'ok: the welcome screen sets things up'
+js 'A.check()'
 wait_js 'U.state === "ready" && U.v === "9.9.9"'; echo 'ok: the app found the new version'
 wait_js 'document.querySelector(".upd").textContent.includes("Update now")'
 adb exec-out screencap -p > smoke/5-update-card.png
@@ -61,11 +64,11 @@ adb shell dumpsys notification --noredact | grep -q 'Duskwarden is up to date'; 
 grep_dead() { adb logcat -d | grep -q 'in dying proc com.google.android.gms'; }
 for _ in $(seq 20); do
   if ! adb shell pidof $P >/dev/null || ! adb shell dumpsys activity activities | grep ResumedActivity | grep -q $P; then adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 4; fi
-  seen=$(js 'JSON.stringify([VERSION, S.name, S.ver])' || true); echo "after update: $seen"
-  if [ "$seen" = '["9.9.9","Keeps data","9.9.9"]' ]; then break; fi
+  seen=$(js 'JSON.stringify([VERSION, S.name, S.ver, S.tasks.length])' || true); echo "after update: $seen"
+  if [ "$seen" = '["9.9.9","Keeps data","9.9.9",1]' ]; then break; fi
   sleep 3
 done
-[ "$seen" = '["9.9.9","Keeps data","9.9.9"]' ]; echo 'ok: data survived the update'
+[ "$seen" = '["9.9.9","Keeps data","9.9.9",1]' ]; echo 'ok: data survived the update'
 if grep_dead; then echo 'note: Play services crashed on the emulator, skipping the first-open message'
 else [ "$(js 'document.querySelector("#sheet").textContent.includes("new in 9.9.9")')" = true ]; echo 'ok: it says what is new'; fi
 
