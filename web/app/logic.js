@@ -13,10 +13,14 @@ const levelOf = xp => Math.floor((1 + Math.sqrt(1 + 4 * Math.max(0, xp) / 50)) /
 const rankOf = level => RANKS.reduce((r, x, i) => level >= x[1] ? i : r, 0);
 const TASK_XP = { 1: 10, 2: 20, 3: 35 };
 
+const recurs = t => t.monthly || t.repeat.length > 0;
+// Monthly tasks keep their day number; the 31st falls on the last day of shorter months.
+const sameMonthDay = (start, k) => { const d = fromKey(k); return d.getDate() === Math.min(fromKey(start).getDate(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()); };
 const occurs = (t, k) => !(t.skip || []).includes(k) &&
-  (t.repeat.length ? k >= t.date && t.repeat.includes(fromKey(k).getDay()) : t.date === k);
+  (t.monthly ? k >= t.date && sameMonthDay(t.date, k) : t.repeat.length ? k >= t.date && t.repeat.includes(fromKey(k).getDay()) : t.date === k);
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 const isDone = (t, k) => !!t.done[k];
-const isLate = (t, now) => !t.repeat.length && t.date < now && !isDone(t, t.date);
+const isLate = (t, now) => !recurs(t) && t.date < now && !isDone(t, t.date);
 function tasksOn(tasks, k) {
   return tasks.filter(t => occurs(t, k)).sort((a, b) =>
     isDone(a, k) - isDone(b, k) || (a.time || '99').localeCompare(b.time || '99') || b.pri - a.pri);
@@ -35,11 +39,12 @@ function repeatText(r) {
 // "gym 6pm tomorrow !!" -> title, date, time, priority, repeat
 function parseQuick(text, base) {
   const now = today();
-  let s = ` ${text} `, date = base, time = '', pri = 1, repeat = [];
+  let s = ` ${text} `, date = base, time = '', pri = 1, repeat = [], monthly = false;
   const take = (re, fn) => { const m = s.match(re); if (m && fn(m) !== false) s = s.replace(m[0], ' '); };
   take(/\s(!{1,2})(?=\s)/, m => { pri = m[1].length + 1; });
   take(/\s(?:every ?day|daily)(?=\s)/i, () => { repeat = [0, 1, 2, 3, 4, 5, 6]; });
   take(/\s(?:every weekday|weekdays)(?=\s)/i, () => { repeat = [1, 2, 3, 4, 5]; });
+  take(/\s(?:every month|monthly)(?=\s)/i, () => { monthly = true; });
   const names = '(sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?)';
   const idx = w => DAYS.findIndex(d => d.toLowerCase() === w.slice(0, 3).toLowerCase());
   take(new RegExp(`\\severy ${names}(?=\\s)`, 'i'), m => { repeat = [idx(m[1])]; });
@@ -53,8 +58,8 @@ function parseQuick(text, base) {
   take(new RegExp(`\\s(?:on|next) ${names}(?=\\s)`, 'i'), m => {
     date = shift(now, (idx(m[1]) - fromKey(now).getDay() + 7) % 7 || 7);
   });
-  return { title: s.replace(/\s+/g, ' ').trim(), date, time, pri, repeat };
+  return { title: s.replace(/\s+/g, ' ').trim(), date, time, pri, repeat, monthly };
 }
 const clock = t => { const [h, m] = t.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
 const remindAt = (t, k) => { const d = fromKey(k), [h, m] = t.time.split(':').map(Number); d.setHours(h, m - (t.lead || 0)); return d.getTime(); };
-if (typeof module !== 'undefined') module.exports = { parseQuick, tasksOn, occurs, isLate, streakOf, levelOf, xpAt, rankOf, today, shift, key, fromKey, repeatText, remindAt };
+if (typeof module !== 'undefined') module.exports = { recurs, newer, parseQuick, tasksOn, occurs, isLate, streakOf, levelOf, xpAt, rankOf, today, shift, key, fromKey, repeatText, remindAt };

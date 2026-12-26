@@ -13,15 +13,17 @@ final class NextAlarm {
     private NextAlarm(long at, String date) { this.at = at; this.date = date; }
 
     /** @param days weekdays it repeats on, 0 = Sunday; empty for a one-off task. */
-    static NextAlarm after(long now, ZoneId zone, String start, String time, int lead, Set<Integer> days, Set<String> off) {
+    static NextAlarm after(long now, ZoneId zone, String start, String time, int lead, Set<Integer> days, boolean monthly, Set<String> off) {
         LocalDate first = LocalDate.parse(start);
         LocalTime clock = LocalTime.parse(time);
         LocalDate today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate();
-        LocalDate day = days.isEmpty() || first.isAfter(today) ? first : today;
-        int tries = days.isEmpty() ? 1 : 400;
+        boolean once = days.isEmpty() && !monthly;
+        LocalDate day = once || first.isAfter(today) ? first : today;
+        int tries = once ? 1 : 400;
         for (int i = 0; i < tries; i++, day = day.plusDays(1)) {
             if (off.contains(day.toString())) continue;
             if (!days.isEmpty() && !days.contains(day.getDayOfWeek().getValue() % 7)) continue;
+            if (monthly && day.getDayOfMonth() != Math.min(first.getDayOfMonth(), day.lengthOfMonth())) continue;
             long at = day.atTime(clock).minusMinutes(lead).atZone(zone).toInstant().toEpochMilli();
             if (at > now) return new NextAlarm(at, day.toString());
         }

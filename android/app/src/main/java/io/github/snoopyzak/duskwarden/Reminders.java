@@ -56,7 +56,7 @@ final class Reminders {
         Set<Integer> days = new HashSet<>();
         JSONArray d = t.getJSONArray("days");
         for (int i = 0; i < d.length(); i++) days.add(d.getInt(i));
-        NextAlarm n = NextAlarm.after(System.currentTimeMillis(), ZoneId.systemDefault(), t.getString("date"), t.getString("time"), t.getInt("lead"), days, off(t));
+        NextAlarm n = NextAlarm.after(System.currentTimeMillis(), ZoneId.systemDefault(), t.getString("date"), t.getString("time"), t.getInt("lead"), days, t.optBoolean("monthly"), off(t));
         if (n != null) set(c, n.at, intent(c, RING, t.getString("id"), n.date, t.getString("title")));
     }
 
@@ -77,11 +77,11 @@ final class Reminders {
 
     static synchronized void handle(Context c, String action, String id, String date, String title) throws JSONException {
         NotificationManager m = c.getSystemService(NotificationManager.class);
-        if (action.equals(PLAIN)) { show(c, id, "", title, false); return; }
+        if (action.equals(PLAIN)) { show(c, id, "", title, "Duskwarden", false); return; }
         JSONObject t = find(c, id);
         if (action.equals(RING) || action.equals(SNOOZED)) {
             if (t == null) return;
-            if (!off(t).contains(date)) show(c, id, date, t.getString("title"), true);
+            if (!off(t).contains(date)) show(c, id, date, t.getString("title"), t.optString("body"), !t.optBoolean("plain"));
             if (action.equals(RING)) setNext(c, t);
         } else if (action.equals(SNOOZE)) {
             m.cancel(id, 1);
@@ -104,14 +104,18 @@ final class Reminders {
         return s;
     }
 
-    private static void show(Context c, String id, String date, String title, boolean actions) {
+    static void updated(Context c) {
+        show(c, "updated", "", "Duskwarden is up to date", "Version " + BuildConfig.VERSION_NAME + " is installed. Tap to open it.", false);
+    }
+
+    private static void show(Context c, String id, String date, String title, String body, boolean actions) {
         NotificationManager m = c.getSystemService(NotificationManager.class);
         NotificationChannel ch = new NotificationChannel(CHANNEL, "Task reminders", NotificationManager.IMPORTANCE_HIGH);
         ch.enableVibration(true);
         m.createNotificationChannel(ch);
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify).setColor(0xFF1D7A66)
-                .setContentTitle(title).setContentText(actions ? "It is time. Your lantern is lit." : "Duskwarden")
+                .setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
                 .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(open).setAutoCancel(true);
         if (actions) b.addAction(new Notification.Action.Builder(null, "Done", intent(c, DONE, id, date, title)).build())
                 .addAction(new Notification.Action.Builder(null, "Snooze 10 min", intent(c, SNOOZE, id, date, title)).build());

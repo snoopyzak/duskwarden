@@ -2,7 +2,7 @@ const { test } = require('node:test'), assert = require('node:assert/strict');
 const L = require('../web/app/logic.js');
 const n = L.today(), T = o => ({ repeat: [], done: {}, skip: [], pri: 1, time: '', ...o });
 test('quick add reads time, day and priority', () => {
-  assert.deepEqual(L.parseQuick('gym 6pm tomorrow !!', n), { title: 'gym', date: L.shift(n, 1), time: '18:00', pri: 3, repeat: [] });
+  assert.deepEqual(L.parseQuick('gym 6pm tomorrow !!', n), { title: 'gym', date: L.shift(n, 1), time: '18:00', pri: 3, repeat: [], monthly: false });
   assert.equal(L.parseQuick('lunch at 12:30 pm', n).time, '12:30');
   assert.equal(L.parseQuick('sleep 12am', n).time, '00:00');
   assert.deepEqual(L.parseQuick('standup 9:15 weekdays', n).repeat, [1, 2, 3, 4, 5]);
@@ -18,6 +18,14 @@ test('recurrence, skips and lateness', () => {
   assert.ok(L.occurs(t, '2026-12-24')); assert.ok(!L.occurs(t, '2026-12-25')); assert.ok(!L.occurs(t, '2026-11-26'));
   assert.ok(!L.occurs({ ...t, skip: ['2026-12-24'] }, '2026-12-24'));
   assert.ok(L.isLate(T({ date: '2026-12-01' }), '2026-12-24')); assert.ok(!L.isLate(t, '2026-12-24'));
+});
+test('monthly tasks use the last day of short months', () => {
+  const t = T({ date: '2026-12-31', monthly: true });
+  assert.ok(L.occurs(t, '2027-01-31')); assert.ok(L.occurs(t, '2027-02-28')); assert.ok(!L.occurs(t, '2027-02-27')); assert.ok(!L.occurs(t, '2026-11-30'));
+  assert.equal(L.parseQuick('pay rent monthly', n).monthly, true);
+});
+test('versions compare by number, not by letter', () => {
+  assert.ok(L.newer('1.10.0', '1.9.0')); assert.ok(!L.newer('1.1.0', '1.1.0')); assert.ok(!L.newer('1.0.9', '1.1.0'));
 });
 test('levels match their thresholds', () => { for (let l = 1; l < 60; l++) { assert.equal(L.levelOf(L.xpAt(l)), l); assert.equal(L.levelOf(L.xpAt(l + 1) - 1), l); } });
 test('streak survives until today is over', () => {

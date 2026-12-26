@@ -5,7 +5,7 @@ P=io.github.snoopyzak.duskwarden
 mkdir -p smoke
 trap 'adb logcat -d > smoke/logcat.txt' EXIT
 state() { adb shell run-as $P cat files/state.json; }
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r smoke/old.apk
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb logcat -c
 
@@ -13,7 +13,8 @@ adb logcat -c
 now=$(adb shell date +%s | tr -d '\r')
 at=$((now + 180))
 day=$(adb shell date -d @$at +%Y-%m-%d | tr -d '\r'); time=$(adb shell date -d @$at +%H:%M | tr -d '\r')
-printf '{"v":1,"tasks":[{"id":"smoke","title":"Smoke task","date":"%s","time":"%s","pri":1,"repeat":[]}]}' "$day" "$time" > /tmp/state.json
+version=$(sed -n "s/.*?: '\(.*\)'.*/\1/p" android/app/build.gradle)
+printf '{"v":1,"ver":"%s","tasks":[{"id":"smoke","title":"Smoke task","date":"%s","time":"%s","pri":1,"repeat":[]}]}' "$version" "$day" "$time" > /tmp/state.json
 adb push /tmp/state.json /data/local/tmp/state.json
 adb shell chmod 644 /data/local/tmp/state.json
 adb shell run-as $P mkdir -p files

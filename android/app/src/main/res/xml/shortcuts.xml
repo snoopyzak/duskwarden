@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="task" android:icon="@drawable/ic_add" android:shortcutShortLabel="@string/new_task">
+        <intent android:action="task" android:targetPackage="io.github.snoopyzak.duskwarden" android:targetClass="io.github.snoopyzak.duskwarden.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="note" android:icon="@drawable/ic_add" android:shortcutShortLabel="@string/new_note">
+        <intent android:action="note" android:targetPackage="io.github.snoopyzak.duskwarden" android:targetClass="io.github.snoopyzak.duskwarden.MainActivity" />
+    </shortcut>
+</shortcuts>

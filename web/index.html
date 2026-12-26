@@ -44,7 +44,7 @@ svg{width:20px;height:20px;fill:none;stroke:#93aaaf;stroke-width:2;stroke-linejo
 <div id="sys"><button id="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M17 4L6 12l11 8z"/></svg></button><button id="hm" aria-label="Home"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button></div>
 </div></div>
 <aside><h1>Duskwarden simulator</h1><p>This runs the same code as the Android app. Tap around, add tasks, finish them and watch the level bar move.</p>
-<button class="go" id="ring">Show a reminder now</button><button id="blank">Start empty, like a new install</button><button id="sample">Load the sample day</button>
+<button class="go" id="ring">Show a reminder now</button><button id="upd">Preview an app update</button><button id="blank">Start empty, like a new install</button><button id="sample">Load the sample day</button>
 <small>The tasks shown are samples. What you change stays in this browser and does not move to your phone. Reminders ring here only while this page is open; the installed app rings when closed.</small></aside>
 </div>
 <script>{
@@ -58,6 +58,7 @@ $('ndone').onclick=()=>{send('done',cur);shut()};$('nsnooze').onclick=()=>{send(
 $('ring').onclick=()=>ring({id:'test',title:'This is how a reminder looks'});
 $('back').onclick=()=>$('home').hidden&&send('back');$('hm').onclick=()=>home(true);$('open').onclick=()=>home(false);
 const drop=()=>{queue.length=0;shut()};
+$('upd').onclick=()=>{home(false);send('update')};
 $('blank').onclick=()=>{drop();home(false);send('reset',{sample:false})};$('sample').onclick=()=>{drop();home(false);send('reset',{sample:true})};
 }</script>
 </body>

@@ -8,21 +8,24 @@ A dark fantasy daily planner for Android. Finish tasks to earn XP, and watch Ves
 
 1. On your phone, download the APK from the [latest release](https://github.com/snoopyzak/duskwarden/releases/latest).
 2. Open it and allow installs from your browser when Android asks.
-3. Allow notifications the first time you add a timed task.
+3. Allow notifications when the app asks, so reminders can ring.
+
+You only do this once. When a new version is out, a card appears in the app: tap **Update now** and confirm. Your data stays. You can also check in Profile > Settings > App updates.
 
 Requires Android 8.0 or newer.
 
 ## Features
 
-- **Tasks** with dates, times, three priorities, weekday repeats and notes. Unfinished ones carry over.
+- **Tasks** with dates, times, three priorities, daily, weekday or monthly repeats, and notes. Unfinished ones carry over.
 - **Quick add**: type `gym 6pm tomorrow !!` or `standup 9:15 weekdays`.
 - **Reminders** that ring with the app closed and survive a restart, with Done and Snooze buttons.
 - **Checklists** you can reuse, duplicate, or fill by pasting several lines.
 - **Notes** with search and pinning. Share text from any app to save it here.
-- **Focus timer**, streaks, levels and a seven-day chart.
+- **All tasks** in one searchable list, and a morning reminder to plan the day.
+- **Focus timer** with pause, streaks, levels and a seven-day chart.
 - **Your own hero picture**, plus backup and restore to a file.
 
-The app works offline. It has no accounts, ads or tracking, and does not request internet access.
+The app works offline and has no accounts, ads or tracking. It goes online only to look for updates on GitHub, which you can switch off.
 
 ## Try it in a browser
 
@@ -42,6 +45,14 @@ cd android
 ```
 
 For a signed release, create `android/keystore.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, then run `./gradlew assembleRelease`.
+
+## Release a new version
+
+1. Raise `versionCode` and `versionName` in `android/app/build.gradle`, and update `NEWS` in `web/app/app.js`.
+2. Build with `./gradlew assembleRelease`, using the same signing key as before.
+3. Create a GitHub release tagged `v` plus the version, such as `v1.2.0`, with the APK attached. Its notes appear in the app as plain text.
+
+Installed apps then offer the update.
 
 ## How it is organised
 

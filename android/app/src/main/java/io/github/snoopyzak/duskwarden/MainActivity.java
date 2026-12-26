@@ -3,6 +3,7 @@ package io.github.snoopyzak.duskwarden;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -12,6 +13,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.Settings;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -30,12 +32,12 @@ public final class MainActivity extends Activity {
     private static final int PICK = 1, EXPORT = 2;
     private WebView web;
     private ValueCallback<Uri[]> picked;
-    private String exportText, shared;
+    private String exportText, shared, shortcut;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (saved == null) readShare(getIntent());
+        if (saved == null) readIntent(getIntent());
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.night));
         web = new WebView(this);
@@ -52,6 +54,8 @@ public final class MainActivity extends Activity {
         }
         setContentView(root);
         web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setBlockNetworkLoads(true); // only Updater goes online, never the page
+        Updater.listen(o -> runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("onUpdate(" + o + ")", null); }));
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
         });
@@ -72,7 +76,8 @@ public final class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::back);
     }
 
-    private void readShare(Intent i) {
+    private void readIntent(Intent i) {
+        if ("task".equals(i.getAction()) || "note".equals(i.getAction())) shortcut = i.getAction();
         if (Intent.ACTION_SEND.equals(i.getAction())) shared = i.getStringExtra(Intent.EXTRA_TEXT);
     }
 
@@ -82,12 +87,19 @@ public final class MainActivity extends Activity {
 
     @Override public void onBackPressed() { back(); }
 
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); readShare(i); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); readIntent(i); }
 
     /** Also runs when the notification shade closes, so "Done" shows at once. */
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
         if (focus) web.evaluateJavascript("window.appResume && appResume()", null);
+    }
+
+    private void settings(Intent i) {
+        runOnUiThread(() -> {
+            try { startActivity(i); }
+            catch (ActivityNotFoundException e) { Toast.makeText(this, "Open your phone's settings for Duskwarden", Toast.LENGTH_LONG).show(); }
+        });
     }
 
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
@@ -113,6 +125,19 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void sync(String s) throws JSONException { Reminders.sync(MainActivity.this, s); }
         @JavascriptInterface public String drain() { return Reminders.drain(MainActivity.this); }
         @JavascriptInterface public String takeShare() { String s = shared; shared = null; return s == null ? "" : s; }
+        @JavascriptInterface public String takeShortcut() { String s = shortcut; shortcut = null; return s == null ? "" : s; }
+        @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
+        @JavascriptInterface public void checkUpdate() { Updater.check(); }
+        @JavascriptInterface public void installUpdate() { Updater.install(MainActivity.this); }
+        @JavascriptInterface public boolean canInstall() { return getPackageManager().canRequestPackageInstalls(); }
+        @JavascriptInterface public void openInstallSettings() {
+            settings(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", getPackageName(), null)));
+        }
+        @JavascriptInterface public boolean canNotify() { return getSystemService(NotificationManager.class).areNotificationsEnabled(); }
+        @JavascriptInterface public void openNotifySettings() {
+            settings(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        }
+        @JavascriptInterface public void openBatterySettings() { settings(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
         @JavascriptInterface public void vibrate(int ms) {
             getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
         }
