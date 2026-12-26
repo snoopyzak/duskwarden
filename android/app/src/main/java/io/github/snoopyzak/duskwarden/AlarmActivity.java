@@ -37,7 +37,8 @@ public final class AlarmActivity extends Activity {
 
     private void fill() {
         timer.removeCallbacksAndMessages(null);
-        timer.postDelayed(this::finish, Alerts.RING_FOR);
+        boolean focus = Alerts.FOCUS.equals(getIntent().getStringExtra("id"));
+        timer.postDelayed(this::finish, focus ? (Alerts.FOCUS_RING + Alerts.FOCUS_PAUSE) * Alerts.FOCUS_ROUNDS : Alerts.RING_FOR);
         if (AlarmService.current != null) closeWhenAnswered();
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -52,7 +53,7 @@ public final class AlarmActivity extends Activity {
         art.setClipToOutline(true);
         col.addView(art, new LinearLayout.LayoutParams(dp(170), dp(170)));
         text(col, DateFormat.getTimeFormat(this).format(new Date()), 60, 0xFFEAF4F1, true);
-        text(col, "Urgent", 18, 0xFFFF8259, true);
+        text(col, focus ? "Focus timer" : "Urgent", 18, 0xFFFF8259, true);
         text(col, getIntent().getStringExtra("title"), 30, 0xFFEAF4F1, true);
         text(col, getIntent().getStringExtra("body"), 17, 0xFFA9BDC1, false);
         View gap = new View(this);
@@ -61,7 +62,7 @@ public final class AlarmActivity extends Activity {
             button(col, "Done", 0xFF6CF2CB, 0xFF06211A, Reminders.DONE);
             button(col, "Snooze 10 min", 0xFF1C303B, 0xFFEAF4F1, Reminders.SNOOZE);
         }
-        button(col, "Stop", 0xFFFF8259, 0xFF2A0D02, Reminders.STOP);
+        button(col, focus ? "Dismiss" : "Stop", 0xFFFF8259, 0xFF2A0D02, Reminders.STOP);
         ScrollView root = new ScrollView(this);
         root.setFillViewport(true);
         root.setFitsSystemWindows(true);

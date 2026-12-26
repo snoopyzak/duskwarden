@@ -15,7 +15,7 @@ import org.json.JSONObject;
 
 /** Sets one alarm per task: its next occurrence. Each alarm sets the following one when it rings. */
 final class Reminders {
-    static final String RING = "ring", SNOOZED = "snoozed", DONE = "done", SNOOZE = "snooze", PLAIN = "plain", STOP = "stop";
+    static final String RING = "ring", SNOOZED = "snoozed", DONE = "done", SNOOZE = "snooze", PLAIN = "plain", STOP = "stop", FOCUS_END = "focus_end";
 
     static synchronized void sync(Context c, String json) throws JSONException {
         JSONArray next = new JSONArray(json);
@@ -72,10 +72,16 @@ final class Reminders {
     }
 
     static synchronized void handle(Context c, String action, String id, String date, String title) throws JSONException {
-        if (action.startsWith(PLAIN)) { // "plain1" to "plain3": tests and the focus timer
+        if (action.startsWith(PLAIN)) { // "plain1" to "plain3": tests
             int pri = action.charAt(PLAIN.length()) - '0';
-            String body = !id.equals("test") ? "Well done. Take a short break." : pri == Alerts.URGENT ? "Urgent tasks ring like this until you answer." : pri == Alerts.IMPORTANT ? "Important tasks sound like this, even on silent." : "Normal tasks sound like this.";
+            String body = pri == Alerts.URGENT ? "Urgent tasks ring like this until you answer." : pri == Alerts.IMPORTANT ? "Important tasks sound like this, even on silent." : "Normal tasks sound like this.";
             Alerts.show(c, id, "", title, body, pri, false);
+            return;
+        }
+        if (action.equals(FOCUS_END)) {
+            Store.write(c, Store.FOCUS, "0");
+            Alerts.clearCountdown(c);
+            Alerts.show(c, id, "", title, "Well done. Take a short break.", Alerts.URGENT, false);
             return;
         }
         if (action.equals(STOP)) { Alerts.cancel(c, id); return; }
@@ -96,6 +102,23 @@ final class Reminders {
                 if (all.getJSONObject(i).getString("id").equals(id)) all.getJSONObject(i).getJSONArray("off").put(date);
             Store.write(c, Store.SCHEDULE, all.toString());
         }
+    }
+
+    private static PendingIntent focusEnd(Context c) { return intent(c, FOCUS_END, Alerts.FOCUS, "", "Focus complete"); }
+
+    /** Starts, pauses or ends the focus countdown. Pass 0 for whichever does not apply. */
+    static synchronized void focus(Context c, long end, long pausedLeft) {
+        Store.write(c, Store.FOCUS, Long.toString(end));
+        if (end > 0) set(c, end, focusEnd(c)); else alarms(c).cancel(focusEnd(c));
+        if (end > System.currentTimeMillis() || pausedLeft > 0) Alerts.countdown(c, end, pausedLeft); else Alerts.clearCountdown(c);
+    }
+
+    static void testFocus(Context c) { set(c, System.currentTimeMillis() + 5000, focusEnd(c)); }
+
+    /** After a reboot or an update, picks a running focus timer up again. */
+    static void restoreFocus(Context c) {
+        long end = Long.parseLong(Store.read(c, Store.FOCUS, "0"));
+        if (end > System.currentTimeMillis()) focus(c, end, 0);
     }
 
     /** Returns tasks ticked off from notifications since the last call. */

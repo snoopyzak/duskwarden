@@ -33,6 +33,28 @@ m=re.search(r'text=\"Stop\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',open(
 a,b,c,d=map(int,m.groups()); print((a+c)//2,(b+d)//2)")
 adb shell input tap $xy; until_true '! shown alarm_1'; sleep 3
 if playing USAGE_ALARM; then echo 'still ringing after Stop'; exit 1; fi; echo 'ok: Stop silences it'
+
+# Focus: a countdown in the panel with the app closed, then an alarm that comes back until dismissed.
+adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; adb shell am start -W -n $P/.MainActivity; sleep 2
+js 'S.focus = { end: Date.now() + 25000, min: 1 }; syncFocus(); commit()' >/dev/null
+until_true 'shown focus_1'; adb shell input keyevent HOME; sleep 1
+adb shell run-as $P kill -9 $(adb shell pidof $P | tr -d '\r'); sleep 1
+shown focus_1; echo 'ok: the countdown stays with the app closed'
+adb shell cmd statusbar expand-notifications; sleep 2; adb exec-out screencap -p > smoke/focus-1-countdown.png; adb shell cmd statusbar collapse
+adb shell input keyevent SLEEP
+until_true 'playing USAGE_ALARM'; echo 'ok: the focus alarm rings with the app closed'
+if shown focus_1; then echo 'countdown still there'; exit 1; fi
+sleep 3; adb exec-out screencap -p > smoke/focus-2-alarm.png
+for _ in $(seq 40); do playing USAGE_ALARM || { sleep 1; playing USAGE_ALARM || break; }; sleep 1; done
+if playing USAGE_ALARM; then echo 'no pause between rounds'; exit 1; fi; echo 'ok: it pauses'
+for _ in $(seq 45); do if playing USAGE_ALARM; then break; fi; sleep 1; done
+playing USAGE_ALARM; echo 'ok: it rings again when ignored'
+adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; adb shell am start -W -n $P/.MainActivity
+until_true '[ "$(js "!document.querySelector(\"#timeup\").hidden" 2>/dev/null)" = true ]'; playing USAGE_ALARM || sleep 2
+echo 'ok: opening the app does not silence it, and shows Dismiss'; adb exec-out screencap -p > smoke/focus-3-app.png
+js 'document.querySelector("#timeup .btn").click()' >/dev/null; until_true '! shown alarm_1'; sleep 3
+if playing USAGE_ALARM; then echo 'still ringing after Dismiss'; exit 1; fi
+[ "$(js 'S.focusMin === 1 && !S.focus && document.querySelector("#timeup").hidden')" = true ]; echo 'ok: Dismiss ends it, and the minute counts'
 adb shell dumpsys notification --noredact | grep -E '(alert_(normal|important|urgent)|alarm)_1' | grep -oE "mId='[^']*'|mSound=[^,]*|mVibrationPattern=[^]]*\]|mVibrationEnabled=[a-z]*" | sort -u
 if adb logcat -d | grep -E "FATAL EXCEPTION|chromium.*Uncaught"; then exit 1; fi
 echo 'ok: no crashes'

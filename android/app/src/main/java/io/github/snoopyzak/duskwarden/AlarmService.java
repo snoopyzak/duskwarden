@@ -15,7 +15,8 @@ import android.os.Vibrator;
 
 /**
  * Rings for an urgent task until it is answered. A notification's own sound stops as soon as
- * any other app notifies, so the app plays this one itself.
+ * any other app notifies, so the app plays this one itself. A finished focus timer rings here
+ * too, in rounds, until it is dismissed.
  */
 public final class AlarmService extends Service {
     private static final AudioAttributes ALARM = new AudioAttributes.Builder()
@@ -25,6 +26,8 @@ public final class AlarmService extends Service {
     private final Handler timer = new Handler(Looper.getMainLooper());
     private MediaPlayer player;
     private Intent task;
+    private int round;
+    private PowerManager.WakeLock awake;
 
     static boolean start(Context c, Intent details) {
         try {
@@ -35,7 +38,8 @@ public final class AlarmService extends Service {
 
     /** Stops the ringing but leaves a silent note, for when the app itself is opened. */
     static void silence(Context c) {
-        if (current != null) c.startService(new Intent(c, AlarmService.class).setAction("silence"));
+        // The focus alarm is only stopped by Dismiss, which the app itself also shows.
+        if (current != null && !Alerts.FOCUS.equals(current)) c.startService(new Intent(c, AlarmService.class).setAction("silence"));
     }
 
     @Override public int onStartCommand(Intent i, int flags, int startId) {
@@ -48,24 +52,54 @@ public final class AlarmService extends Service {
         if (task != null && !i.getStringExtra("id").equals(current)) leaveNote("Also due");
         task = i;
         current = i.getStringExtra("id");
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        startForeground((int) (System.currentTimeMillis() / 100), Alerts.urgent(this, i, true));
-        ring();
         timer.removeCallbacksAndMessages(null);
-        timer.postDelayed(() -> { leaveNote("Missed alarm"); stopSelf(); }, Alerts.RING_FOR);
+        hush(); // another task may have been ringing with a different sound
+        round = 0;
+        if (Alerts.FOCUS.equals(current)) {
+            if (awake == null) awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "duskwarden:focus");
+            awake.acquire((Alerts.FOCUS_RING + Alerts.FOCUS_PAUSE) * Alerts.FOCUS_ROUNDS); // or the phone would sleep through the pauses
+            focusRound();
+        } else {
+            alert();
+            timer.postDelayed(() -> { leaveNote("Missed alarm"); stopSelf(); }, Alerts.RING_FOR);
+        }
         return START_NOT_STICKY;
     }
 
+    /** A new notification each time, so Android shows it on top again. */
+    private void alert() {
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        startForeground((int) (System.currentTimeMillis() / 100), Alerts.urgent(this, task, true));
+        ring();
+    }
+
+    private void focusRound() {
+        round++;
+        alert();
+        timer.postDelayed(() -> {
+            hush();
+            if (round < Alerts.FOCUS_ROUNDS) timer.postDelayed(this::focusRound, Alerts.FOCUS_PAUSE);
+            else { leaveNote("Your focus timer finished"); stopSelf(); }
+        }, Alerts.FOCUS_RING);
+    }
+
     private void ring() {
+        boolean focus = Alerts.FOCUS.equals(current);
         if (player == null) {
-            player = MediaPlayer.create(this, R.raw.alert_urgent, ALARM, getSystemService(AudioManager.class).generateAudioSessionId());
+            player = MediaPlayer.create(this, focus ? R.raw.alert_focus : R.raw.alert_urgent, ALARM, getSystemService(AudioManager.class).generateAudioSessionId());
             if (player != null) {
                 player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
                 player.setLooping(true);
                 player.start();
             }
         }
-        getSystemService(Vibrator.class).vibrate(VibrationEffect.createWaveform(new long[]{0, 900, 400}, 0), ALARM);
+        getSystemService(Vibrator.class).vibrate(VibrationEffect.createWaveform(focus ? new long[]{0, 1000, 150, 250, 100, 250, 250} : new long[]{0, 900, 400}, 0), ALARM);
+    }
+
+    private void hush() {
+        if (player != null) player.release();
+        player = null;
+        getSystemService(Vibrator.class).cancel();
     }
 
     private void leaveNote(String why) {
@@ -74,8 +108,8 @@ public final class AlarmService extends Service {
 
     @Override public void onDestroy() {
         timer.removeCallbacksAndMessages(null);
-        if (player != null) player.release();
-        getSystemService(Vibrator.class).cancel();
+        hush();
+        if (awake != null && awake.isHeld()) awake.release();
         current = null;
         super.onDestroy();
     }

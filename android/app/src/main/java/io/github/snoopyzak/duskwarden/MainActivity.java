@@ -166,9 +166,13 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void test(int pri) {
             Reminders.set(MainActivity.this, System.currentTimeMillis() + 5000, Reminders.intent(MainActivity.this, Reminders.PLAIN + Math.max(1, Math.min(3, pri)), "test", "", "Test alert"));
         }
-        @JavascriptInterface public void focus(double at) {
-            var p = Reminders.intent(MainActivity.this, Reminders.PLAIN + Alerts.IMPORTANT, "focus", "", "Focus complete");
-            if (at > 0) Reminders.set(MainActivity.this, (long) at, p); else Reminders.alarms(MainActivity.this).cancel(p);
+        @JavascriptInterface public void focus(double end) { Reminders.focus(MainActivity.this, (long) end, 0); }
+        @JavascriptInterface public void pauseFocus(double left) { Reminders.focus(MainActivity.this, 0, (long) left); }
+        @JavascriptInterface public void testFocus() { Reminders.testFocus(MainActivity.this); }
+        @JavascriptInterface public boolean focusRinging() { return Alerts.FOCUS.equals(AlarmService.current); }
+        @JavascriptInterface public void dismissFocus() {
+            Reminders.focus(MainActivity.this, 0, 0);
+            Alerts.cancel(MainActivity.this, Alerts.FOCUS);
         }
         @JavascriptInterface public void exportFile(String name, String text) {
             runOnUiThread(() -> {

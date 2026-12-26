@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.net.Uri;
+import android.text.format.DateFormat;
+import java.util.Date;
 
 /**
  * How each priority sounds and looks. Android fixes a channel's sound when it is created,
@@ -16,6 +18,12 @@ import android.net.Uri;
 final class Alerts {
     static final int INFO = 0, NORMAL = 1, IMPORTANT = 2, URGENT = 3;
     static final long RING_FOR = 120_000;
+    /** The focus alarm rings, pauses and rings again until it is dismissed, or for this many rounds. */
+    static final String FOCUS = "focus";
+    static final long FOCUS_RING = 30_000, FOCUS_PAUSE = 30_000;
+    static final int FOCUS_ROUNDS = 15;
+    private static final String COUNTDOWN = "focus_1";
+    private static final int COUNTDOWN_ID = 1;
     private static final String[] IDS = {"info", "alert_normal_1", "alert_important_1", "alert_urgent_1"};
     private static final String RINGING = "alarm_1";
     private static final int[] COLORS = {0xFF1D7A66, 0xFF1D7A66, 0xFFB07A1E, 0xFFD2502A};
@@ -31,6 +39,11 @@ final class Alerts {
         ringing.setSound(null, null);
         ringing.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         m.createNotificationChannel(ringing);
+        // Default importance keeps the countdown on the lock screen; it makes no sound of its own.
+        NotificationChannel countdown = new NotificationChannel(COUNTDOWN, "Focus countdown", NotificationManager.IMPORTANCE_DEFAULT);
+        countdown.setSound(null, null);
+        countdown.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        m.createNotificationChannel(countdown);
         add(c, m, URGENT, "Urgent alarm, backup", R.raw.alert_urgent, AudioAttributes.USAGE_ALARM, 0, 900, 300, 900, 300, 900, 300);
     }
 
@@ -60,6 +73,23 @@ final class Alerts {
         m.notify(id, (int) (System.currentTimeMillis() / 100), pri == URGENT ? urgent(c, details, false) : builder(c, IDS[pri], pri, details).build());
     }
 
+    /** Shows the time left while a focus timer runs. Android counts down by itself, so the app can be closed. */
+    static void countdown(Context c, long end, long pausedLeft) {
+        createChannels(c);
+        long s = (pausedLeft + 999) / 1000;
+        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = new Notification.Builder(c, COUNTDOWN).setSmallIcon(R.drawable.ic_notify).setColor(COLORS[NORMAL])
+                .setCategory(Notification.CATEGORY_PROGRESS).setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open);
+        if (pausedLeft > 0) b.setContentTitle("Focus paused").setContentText(s / 60 + (s % 60 < 10 ? ":0" : ":") + s % 60 + " left").setShowWhen(false);
+        else b.setContentTitle("Focus timer").setContentText("Ends at " + DateFormat.getTimeFormat(c).format(new Date(end)))
+                .setWhen(end).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+                .setTimeoutAfter(Math.max(1, end - System.currentTimeMillis()));
+        c.getSystemService(NotificationManager.class).notify(COUNTDOWN, COUNTDOWN_ID, b.build());
+    }
+
+    static void clearCountdown(Context c) { c.getSystemService(NotificationManager.class).cancel(COUNTDOWN, COUNTDOWN_ID); }
+
     private static Notification.Builder builder(Context c, String channel, int pri, Intent d) {
         String id = d.getStringExtra("id"), date = d.getStringExtra("date"), title = d.getStringExtra("title"), body = d.getStringExtra("body");
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
@@ -67,7 +97,7 @@ final class Alerts {
                 .setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
                 .setCategory(pri >= IMPORTANT ? Notification.CATEGORY_ALARM : Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(true).setContentIntent(open).setAutoCancel(true);
-        if (pri >= IMPORTANT) b.setSubText(pri == URGENT ? "Urgent" : "Important").setColorized(true);
+        if (pri >= IMPORTANT) b.setSubText(FOCUS.equals(id) ? "Focus timer" : pri == URGENT ? "Urgent" : "Important").setColorized(true);
         if (d.getBooleanExtra("actions", false)) b.addAction(action("Done", Reminders.intent(c, Reminders.DONE, id, date, title)))
                 .addAction(action("Snooze 10 min", Reminders.intent(c, Reminders.SNOOZE, id, date, title)));
         return b;
@@ -79,7 +109,7 @@ final class Alerts {
         PendingIntent stop = Reminders.intent(c, Reminders.STOP, id, d.getStringExtra("date"), d.getStringExtra("title"));
         Intent full = new Intent(c, AlarmActivity.class).setData(Uri.fromParts("dusk", id, null)).putExtras(d)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        Notification n = builder(c, service ? RINGING : IDS[URGENT], URGENT, d).addAction(action("Stop", stop)).setDeleteIntent(stop)
+        Notification n = builder(c, service ? RINGING : IDS[URGENT], URGENT, d).addAction(action(FOCUS.equals(id) ? "Dismiss" : "Stop", stop)).setDeleteIntent(stop)
                 .setFullScreenIntent(PendingIntent.getActivity(c, 0, full, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE), true).build();
         if (!service) n.flags |= Notification.FLAG_INSISTENT;
         return n;
