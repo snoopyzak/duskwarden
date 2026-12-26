@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { check: [smoke, update] }
+      matrix: { check: [smoke, update, alerts] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5

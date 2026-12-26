@@ -8,6 +8,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -56,6 +57,7 @@ public final class MainActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setBlockNetworkLoads(true); // only Updater goes online, never the page
         Updater.listen(o -> runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("onUpdate(" + o + ")", null); }));
+        Alerts.createChannels(this);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
         });
@@ -137,6 +139,20 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void openNotifySettings() {
             settings(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
         }
+        /** What would stop alerts from being noticed: "silent", "notify" or "alarm" volume at zero, "screen" for no full-screen alarms. */
+        @JavascriptInterface public String alertProblems() {
+            AudioManager a = getSystemService(AudioManager.class);
+            StringBuilder s = new StringBuilder();
+            if (a.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) s.append("silent ");
+            else if (a.getStreamVolume(AudioManager.STREAM_NOTIFICATION) == 0) s.append("notify ");
+            if (a.getStreamVolume(AudioManager.STREAM_ALARM) <= a.getStreamMaxVolume(AudioManager.STREAM_ALARM) / 4) s.append("alarm ");
+            if (Build.VERSION.SDK_INT >= 34 && !getSystemService(NotificationManager.class).canUseFullScreenIntent()) s.append("screen ");
+            return s.toString();
+        }
+        @JavascriptInterface public void openSoundSettings() { settings(new Intent(Settings.ACTION_SOUND_SETTINGS)); }
+        @JavascriptInterface public void openFullScreenSettings() {
+            if (Build.VERSION.SDK_INT >= 34) settings(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.fromParts("package", getPackageName(), null)));
+        }
         @JavascriptInterface public void openBatterySettings() { settings(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
         @JavascriptInterface public void vibrate(int ms) {
             getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
@@ -145,11 +161,11 @@ public final class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                 runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 0));
         }
-        @JavascriptInterface public void test() {
-            Reminders.set(MainActivity.this, System.currentTimeMillis() + 5000, Reminders.intent(MainActivity.this, Reminders.PLAIN, "test", "", "Your reminders work"));
+        @JavascriptInterface public void test(int pri) {
+            Reminders.set(MainActivity.this, System.currentTimeMillis() + 5000, Reminders.intent(MainActivity.this, Reminders.PLAIN + Math.max(1, Math.min(3, pri)), "test", "", "Test alert"));
         }
         @JavascriptInterface public void focus(double at) {
-            var p = Reminders.intent(MainActivity.this, Reminders.PLAIN, "focus", "", "Focus complete");
+            var p = Reminders.intent(MainActivity.this, Reminders.PLAIN + Alerts.IMPORTANT, "focus", "", "Focus complete");
             if (at > 0) Reminders.set(MainActivity.this, (long) at, p); else Reminders.alarms(MainActivity.this).cancel(p);
         }
         @JavascriptInterface public void exportFile(String name, String text) {

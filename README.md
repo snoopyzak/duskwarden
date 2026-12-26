@@ -18,7 +18,7 @@ Requires Android 8.0 or newer.
 
 - **Tasks** with dates, times, three priorities, daily, weekday or monthly repeats, and notes. Unfinished ones carry over.
 - **Quick add**: type `gym 6pm tomorrow !!` or `standup 9:15 weekdays`.
-- **Reminders** that ring with the app closed and survive a restart, with Done and Snooze buttons.
+- **Reminders** that ring with the app closed and survive a restart, with Done and Snooze buttons. Normal tasks chime, important ones ring at alarm volume, and urgent ones open a full-screen alarm that rings until you answer.
 - **Checklists** you can reuse, duplicate, or fill by pasting several lines.
 - **Notes** with search and pinning. Share text from any app to save it here.
 - **All tasks** in one searchable list, and a morning reminder to plan the day.
@@ -61,6 +61,7 @@ Installed apps then offer the update.
 | `web/app` | The app: rules in `logic.js`, screens in `app.js`, hero drawing in `art.js` |
 | `web/index.html` | The phone simulator |
 | `android` | The Android shell: storage, alarms, notifications, sharing |
+| `tools` | The script that generates the alert sounds |
 | `tests` | Logic tests and the emulator check that CI runs |
 
 Run the logic tests with `node --test tests/logic.test.js`.

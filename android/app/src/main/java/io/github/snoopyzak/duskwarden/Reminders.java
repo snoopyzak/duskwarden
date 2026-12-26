@@ -1,8 +1,6 @@
 package io.github.snoopyzak.duskwarden;
 
 import android.app.AlarmManager;
-import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -18,8 +16,7 @@ import org.json.JSONObject;
 
 /** Sets one alarm per task: its next occurrence. Each alarm sets the following one when it rings. */
 final class Reminders {
-    static final String RING = "ring", SNOOZED = "snoozed", DONE = "done", SNOOZE = "snooze", PLAIN = "plain";
-    private static final String CHANNEL = "reminders";
+    static final String RING = "ring", SNOOZED = "snoozed", DONE = "done", SNOOZE = "snooze", PLAIN = "plain", STOP = "stop", QUIET = "quiet";
 
     static synchronized void sync(Context c, String json) throws JSONException {
         JSONArray next = new JSONArray(json);
@@ -77,11 +74,21 @@ final class Reminders {
 
     static synchronized void handle(Context c, String action, String id, String date, String title) throws JSONException {
         NotificationManager m = c.getSystemService(NotificationManager.class);
-        if (action.equals(PLAIN)) { show(c, id, "", title, "Duskwarden", false); return; }
+        if (action.startsWith(PLAIN)) { // "plain1" to "plain3": tests and the focus timer
+            int pri = action.charAt(PLAIN.length()) - '0';
+            String body = !id.equals("test") ? "Well done. Take a short break." : pri == Alerts.URGENT ? "Urgent tasks ring like this until you answer." : pri == Alerts.IMPORTANT ? "Important tasks sound like this, even on silent." : "Normal tasks sound like this.";
+            Alerts.show(c, id, "", title, body, pri, false);
+            return;
+        }
+        if (action.equals(STOP)) { m.cancel(id, 1); return; }
         JSONObject t = find(c, id);
+        if (action.equals(QUIET)) {
+            Alerts.quiet(c, id, date, title, t != null);
+            return;
+        }
         if (action.equals(RING) || action.equals(SNOOZED)) {
             if (t == null) return;
-            if (!off(t).contains(date)) show(c, id, date, t.getString("title"), t.optString("body"), !t.optBoolean("plain"));
+            if (!off(t).contains(date)) Alerts.show(c, id, date, t.getString("title"), t.optString("body"), Math.max(1, Math.min(3, t.optInt("pri", 1))), !t.optBoolean("plain"));
             if (action.equals(RING)) setNext(c, t);
         } else if (action.equals(SNOOZE)) {
             m.cancel(id, 1);
@@ -105,20 +112,6 @@ final class Reminders {
     }
 
     static void updated(Context c) {
-        show(c, "updated", "", "Duskwarden is up to date", "Version " + BuildConfig.VERSION_NAME + " is installed. Tap to open it.", false);
-    }
-
-    private static void show(Context c, String id, String date, String title, String body, boolean actions) {
-        NotificationManager m = c.getSystemService(NotificationManager.class);
-        NotificationChannel ch = new NotificationChannel(CHANNEL, "Task reminders", NotificationManager.IMPORTANCE_HIGH);
-        ch.enableVibration(true);
-        m.createNotificationChannel(ch);
-        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify).setColor(0xFF1D7A66)
-                .setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
-                .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(open).setAutoCancel(true);
-        if (actions) b.addAction(new Notification.Action.Builder(null, "Done", intent(c, DONE, id, date, title)).build())
-                .addAction(new Notification.Action.Builder(null, "Snooze 10 min", intent(c, SNOOZE, id, date, title)).build());
-        m.notify(id, 1, b.build());
+        Alerts.show(c, "updated", "", "Duskwarden is up to date", "Version " + BuildConfig.VERSION_NAME + " is installed. Tap to open it.", Alerts.INFO, false);
     }
 }

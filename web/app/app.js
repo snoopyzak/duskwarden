@@ -31,7 +31,7 @@ const clean = o => {                            // accept only well-formed data 
 let S = fresh();
 try { S = clean(JSON.parse((N ? N.load() : localStorage.getItem('duskwarden')) || 'null')); } catch { /* start fresh */ }
 let tab = 'home', day = today(), seen = today(), openList = null, query = '', sheet = null, undo = null, focusLen = 30, page = null, taskQuery = '';
-const VERSION = N ? N.version() : '1.1.0';
+const VERSION = N ? N.version() : '1.2.0';
 const repeats = t => t.monthly ? `Monthly, day ${fromKey(t.date).getDate()}` : repeatText(t.repeat);
 const nice = (k, o = { weekday: 'short', day: 'numeric', month: 'short' }) => k === today() ? 'Today' : k === shift(today(), 1) ? 'Tomorrow' : fromKey(k).toLocaleDateString([], o);
 
@@ -49,7 +49,7 @@ function schedule() {                           // what the native side needs to
   const old = shift(today(), -1), out = S.opt.morning ? [{ id: 'morning', title: 'Plan your day', body: 'Open Duskwarden to see what today holds.', plain: true, date: old, time: S.morningAt, lead: 0, days: [0, 1, 2, 3, 4, 5, 6], off: [] }] : [];
   if (!S.opt.remind) return out;
   return out.concat(S.tasks.filter(t => t.time && t.remind && (recurs(t) || (t.date >= old && !isDone(t, t.date))))
-    .map(t => ({ id: t.id, title: t.title, date: t.date, time: t.time, body: `${t.lead ? 'Coming up at' : 'Due at'} ${clock(t.time)}${t.notes ? '. ' + t.notes.split('\n')[0] : ''}`, lead: t.lead, days: t.repeat, monthly: t.monthly, off: [...Object.keys(t.done).filter(k => k >= old), ...t.skip.filter(k => k >= old)] })));
+    .map(t => ({ id: t.id, pri: t.pri, title: t.title, date: t.date, time: t.time, body: `${t.lead ? 'Coming up at' : 'Due at'} ${clock(t.time)}${t.notes ? '. ' + t.notes.split('\n')[0] : ''}`, lead: t.lead, days: t.repeat, monthly: t.monthly, off: [...Object.keys(t.done).filter(k => k >= old), ...t.skip.filter(k => k >= old)] })));
 }
 function save() {
   const s = JSON.stringify(S);
@@ -154,7 +154,8 @@ const V = {
     <h2>App updates</h2><div class="upd" data-full>${updateCard(true)}</div>${sw('update', 'Look for updates', 'Checks GitHub when you open the app')}
     <div class="sec"><h2>Reminders</h2></div>${N && !N.canNotify() ? `<div class="card warn"><h2>Notifications are off</h2><p>Your phone is blocking reminders from Duskwarden.</p><button class="btn go full" data-act="notifyset">Turn them on</button></div>` : ''}
     ${sw('remind', 'Task reminders', 'Notify me when a timed task is due')}${sw('morning', 'Morning reminder', S.opt.morning ? `Every day at ${clock(S.morningAt)}` : 'One nudge a day to look at your tasks')}
-    ${S.opt.morning ? go('morningat', 'Morning time', clock(S.morningAt)) : ''}${go('test', 'Send a test reminder', 'Arrives in 5 seconds')}${N ? go('battery', 'Reminders arriving late?', 'Let Duskwarden run without battery limits') : ''}
+    ${S.opt.morning ? go('morningat', 'Morning time', clock(S.morningAt)) : ''}<div class="lab" style="margin-top:14px">Try each alert</div><div class="seg">${[[1, 'Normal'], [2, 'Important'], [3, 'Urgent']].map(([p, l]) => `<button class="chip" data-act="test" data-p="${p}">${l}</button>`).join('')}</div>
+    <p class="dim" style="margin:8px 0">Rings in 5 seconds. Lock your phone to see it as you would in real life.</p>${alertWarnings()}${N ? go('notifyset', 'Alert sounds', 'Change the sound or vibration for each priority') : ''}${N ? go('battery', 'Reminders arriving late?', 'Let Duskwarden run without battery limits') : ''}
     <div class="sec"><h2>Personal</h2></div>${go('name', 'Your name', esc(S.name || 'Not set'))}${go('image', 'Hero picture', S.image ? 'Using your own picture' : 'Use any picture from your phone')}${S.image ? go('noimage', 'Bring Vesper back', 'Return to the original art') : ''}
     ${sw('late', 'Carry over', 'Show unfinished tasks from past days')}${sw('buzz', 'Vibration', 'A short buzz when you finish something')}
     <div class="sec"><h2>Your data</h2></div>${go('export', 'Back up', N ? 'Save everything to a file' : 'Copy everything as text')}${go('import', 'Restore a backup', 'Replaces what is in the app now')}
@@ -163,6 +164,13 @@ const V = {
   all() { return `<header class="top"><h1>All tasks</h1><button class="iconb" data-act="back" aria-label="Back to the day">${ic('x')}</button></header><input class="search" id="tsearch" type="search" placeholder="Search tasks" aria-label="Search tasks" value="${esc(taskQuery)}"><div id="alltasks">${allTasks()}</div>`;
   }
 };
+function alertWarnings() {
+  if (!N) return '';
+  const p = N.alertProblems(), card = (h, t, a, b) => `<div class="card warn"><h2>${h}</h2><p>${t}</p><button class="btn full" data-act="${a}">${b}</button></div>`;
+  return (/silent|notify/.test(p) ? card('Normal alerts are silent', p.includes('silent') ? 'Your phone is on silent or vibrate. Important and urgent tasks still ring.' : 'Your notification volume is at zero. Important and urgent tasks still ring.', 'soundset', 'Open sound settings') : '')
+    + (p.includes('alarm') ? card('Alarm volume is low', 'Important and urgent tasks use the alarm volume. Turn it up to hear them.', 'soundset', 'Open sound settings') : '')
+    + (p.includes('screen') ? card('Full-screen alarms are off', 'Allow them so urgent tasks can wake your screen.', 'screenset', 'Allow') : '');
+}
 function allTasks() {
   const now = today(), q = taskQuery.toLowerCase(), m = S.tasks.filter(t => (t.title + ' ' + t.notes).toLowerCase().includes(q)), by = (a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'));
   const one = m.filter(t => !recurs(t)).sort(by), late = one.filter(t => isLate(t, now)), next = one.filter(t => t.date >= now && !isDone(t, t.date)), done = one.filter(t => isDone(t, t.date)).reverse().slice(0, 40), rep = m.filter(recurs);
@@ -188,7 +196,7 @@ window.onUpdate = u => {
   if (u.state === 'ready' || u.state === 'none') { S.upAt = Date.now(); S.upV = u.v || ''; commit.last = JSON.stringify(S); save(); }
   document.querySelectorAll('.upd').forEach(e => { e.innerHTML = updateCard('full' in e.dataset); });
 };
-const NEWS = ['Update from inside the app: a card appears on Tasks when a new version is out.', 'All tasks: search everything you have planned.', 'Monthly repeats, a morning reminder and a pause button for Focus.', 'Hold the app icon to add a task or note straight away.'];
+const NEWS = ['Alerts you will notice: each priority now has its own sound, vibration and look.', 'Important tasks ring at alarm volume, even when your phone is on silent.', 'Urgent tasks open a full-screen alarm that rings until you answer.', 'Try all three in Profile, Settings, Reminders.'];
 const HABITS = [['Drink water', '09:00'], ['Workout', '18:00'], ['Study', '20:00'], ['Read', '21:30'], ['Sleep on time', '23:00']];
 let picks = new Set();
 function welcome() {
@@ -224,11 +232,12 @@ function dismiss() {
 }
 function hide() { sheet = null; $('#sheet').hidden = $('#veil').hidden = true; document.activeElement?.blur(); }
 const seg = (name, opts, val) => `<div class="seg">${opts.map(([v, l]) => `<button type="button" class="chip" data-act="seg" data-n="${name}" data-v="${v}" aria-pressed="${v === val}">${l}</button>`).join('')}</div>`;
+const ALERTS = { 1: 'Reminder: a chime and a buzz.', 2: 'Reminder: a loud bell, even on silent.', 3: 'Reminder: a full-screen alarm that rings until you answer.' };
 function taskSheet(t) {
   const e = t || { title: '', notes: '', date: day, time: '', pri: 1, repeat: [], lead: 0, remind: true };
   show(`<h2>${t ? 'Edit task' : 'New task'}</h2><form id="ftask"><label for="tt">What needs doing?</label><input id="tt" dir="auto" autocomplete="off" value="${esc(e.title)}">
   <div class="two"><div><label for="td">${recurs(e) ? 'Starts' : 'Date'}</label><input id="td" type="date" value="${e.date}"></div><div><label for="tm">Time (optional)</label><input id="tm" type="time" value="${e.time}"></div></div>
-  <div class="lab">Priority</div>${seg('pri', [[1, 'Normal'], [2, 'Important'], [3, 'Urgent']], e.pri)}
+  <div class="lab">Priority</div>${seg('pri', [[1, 'Normal'], [2, 'Important'], [3, 'Urgent']], e.pri)}<p class="dim" id="prihint">${ALERTS[e.pri]}</p>
   <div class="lab">Repeat</div><div class="seg" style="margin-bottom:6px">${[['', 'Never'], ['0123456', 'Daily'], ['12345', 'Weekdays'], ['m', 'Monthly']].map(([v, l]) => `<button type="button" class="chip" data-act="preset" data-v="${v}" aria-pressed="${v === (e.monthly ? 'm' : [...e.repeat].sort().join(''))}">${l}</button>`).join('')}</div><div class="seg">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="chip" data-act="rep" data-d="${d}" aria-pressed="${e.repeat.includes(d)}">${DAYS[d]}</button>`).join('')}</div>
   <label for="tl">Reminder</label><select id="tl">${[[0, 'At the time'], [5, '5 minutes before'], [10, '10 minutes before'], [30, '30 minutes before'], [60, '1 hour before'], [-1, 'No reminder']].map(([v, l]) => `<option value="${v}" ${(e.remind ? e.lead : -1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
   <label for="tn">Notes</label><textarea id="tn" dir="auto">${esc(e.notes)}</textarea>
@@ -266,7 +275,7 @@ const A = {
   edit(d) { taskSheet(byId(S.tasks, d.id)); },
   movelate() { const n = today(); S.tasks.filter(t => isLate(t, n)).forEach(t => { t.date = n; }); commit('Moved to today'); },
   habit(d) { const p = parseQuick(d.t, today()), t = newTask({ ...p, repeat: [0, 1, 2, 3, 4, 5, 6] }); S.tasks.push(t); wantNotify(t); commit(`${t.title} added, every day at ${clock(t.time)}`); },
-  seg(d, el) { sheet[d.n] = +d.v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); },
+  seg(d, el) { sheet[d.n] = +d.v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); if (d.n === 'pri') $('#prihint').textContent = ALERTS[d.v]; },
   rep(d, el) { const n = +d.d, i = sheet.repeat.indexOf(n); i < 0 ? sheet.repeat.push(n) : sheet.repeat.splice(i, 1); sheet.monthly = false; A.syncrep(); },
   preset(d) { sheet.monthly = d.v === 'm'; sheet.repeat = sheet.monthly ? [] : [...d.v].map(Number); A.syncrep(); },
   syncrep() {
@@ -309,7 +318,8 @@ const A = {
   topitem() { const l = byId(S.lists, openList), i = byId(l.items, sheet.item); l.items = [i, ...l.items.filter(x => x !== i)]; hide(); commit(); },
   name() { askText('Your name', 'What should Vesper call you?', S.name, v => { S.name = v; commit(); }); },
   image() { $('#pick-image').click(); }, noimage() { S.image = ''; commit('Vesper is back'); },
-  test() { if (N) { N.askNotify(); N.test(); toast('Arriving in 5 seconds'); } else { ring('test', today(), 'Your reminders work'); } },
+  test(d) { const p = +d.p; if (N) { N.askNotify(); N.test(p); toast('Ringing in 5 seconds'); } else ring('test', today(), 'Test alert', p); },
+  soundset() { N.openSoundSettings(); }, screenset() { N.openFullScreenSettings(); },
   export() {
     const s = JSON.stringify(S);
     if (N) return N.exportFile(`duskwarden-${today()}.json`, s);
@@ -379,7 +389,7 @@ function tickFocus() {
   const ms = f.left || f.end - Date.now();
   if (ms <= 0) {
     S.focus = null; S.focusMin += f.min; gain(f.min, 1); commit(); buzz(300); if ($('#rankup').hidden) toast(`Focus complete. +${f.min} XP`);
-    if (!N) ring('focus', '', 'Focus complete'); return;
+    if (!N) ring('focus', '', 'Focus complete', 2); return;
   }
   if (tab !== 'focus' || !$('#left')) return;
   const s = Math.ceil(ms / 1000); $('#left').textContent = `${Math.floor(s / 60)}:${pad(s % 60)}`;
@@ -387,7 +397,7 @@ function tickFocus() {
 }
 // In a browser there is no alarm service, so the page rings for itself while open.
 const rung = new Set(), snoozed = []; let last = Date.now();
-function ring(id, k, title) { framed ? tell('notify', { id, k, title }) : toast(title); }
+function ring(id, k, title, pri = byId(S.tasks, id)?.pri || 1) { framed ? tell('notify', { id, k, title, pri }) : toast(title); }
 function tickReminders() {
   const now = Date.now(), n = today();
   if (S.opt.remind) for (const k of [n, shift(n, 1)]) for (const t of S.tasks) {
