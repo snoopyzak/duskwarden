@@ -44,7 +44,7 @@ final class Updater {
                 Release r = latest();
                 if (r == null) tell("none");
                 else listener.accept(state("ready").put("v", r.version).put("notes", r.notes).put("size", r.size));
-            } catch (IOException | JSONException e) { fail("Could not look for updates. Check your connection.", false, e); }
+            } catch (IOException | JSONException | RuntimeException e) { fail("Could not look for updates. Check your connection.", false, e); }
         });
     }
 
@@ -59,7 +59,7 @@ final class Updater {
                 download(r, apk);
                 tell("installing");
                 hand(c, apk);
-            } catch (IOException | JSONException | NoSuchAlgorithmException e) {
+            } catch (IOException | JSONException | NoSuchAlgorithmException | RuntimeException e) {
                 fail("The download failed. Check your connection and try again.", true, e);
             } finally { apk.delete(); }
         });
@@ -68,7 +68,6 @@ final class Updater {
     /** Returns null when the installed version is already the newest. */
     private static Release latest() throws IOException, JSONException {
         HttpURLConnection h = open(BuildConfig.UPDATE_URL);
-        h.setRequestProperty("Accept", "application/vnd.github+json");
         JSONObject o;
         try (InputStream in = h.getInputStream()) {
             ByteArrayOutputStream b = new ByteArrayOutputStream();
@@ -93,6 +92,7 @@ final class Updater {
         h.setConnectTimeout(15_000);
         h.setReadTimeout(30_000);
         h.setRequestProperty("User-Agent", "Duskwarden");
+        h.setRequestProperty("Accept", "application/vnd.github+json, */*");
         if (h.getResponseCode() != 200) throw new IOException("HTTP " + h.getResponseCode());
         return h;
     }
