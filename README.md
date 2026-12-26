@@ -67,3 +67,7 @@ Installed apps then offer the update.
 Run the logic tests with `node --test tests/logic.test.js`.
 
 The bundled fonts, Chakra Petch and Barlow, use the SIL Open Font License. Their licences are in `web/app/fonts`.
+
+## License
+
+[MIT](LICENSE). The bundled fonts keep their own licence.
