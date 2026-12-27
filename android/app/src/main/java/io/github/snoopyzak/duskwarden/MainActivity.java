@@ -3,6 +3,7 @@ package io.github.snoopyzak.duskwarden;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -13,6 +14,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
@@ -30,10 +32,18 @@ import android.widget.Toast;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import org.json.JSONException;
 
 public final class MainActivity extends Activity {
     private static final int PICK = 1, EXPORT = 2;
+    static volatile boolean showing;
+    private static final String[][] AUTOSTART = {
+            {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+            {"com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+            {"com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+            {"com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"},
+            {"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"}};
     private FrameLayout root;
     private WebView web;
     private ValueCallback<Uri[]> picked;
@@ -122,7 +132,9 @@ public final class MainActivity extends Activity {
         if (focus) web.evaluateJavascript("window.appResume && appResume()", null);
     }
 
-    @Override protected void onResume() { super.onResume(); AlarmService.silence(this); }
+    @Override protected void onResume() { super.onResume(); showing = true; AlarmService.silence(); }
+
+    @Override protected void onPause() { showing = false; super.onPause(); }
 
     private void settings(Intent i) {
         runOnUiThread(() -> {
@@ -171,7 +183,8 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void openNotifySettings() {
             settings(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
         }
-        /** What would stop alerts from being noticed: "silent", "notify" or "alarm" volume at zero, "screen" for no full-screen alarms. */
+        /** What would stop alerts from being noticed: "silent", "notify" or "alarm" volume at zero, "screen" for no full-screen alarms,
+         * "dnd" for total silence, "exact" for no alarms on time, "battery" when the phone may stop the app. */
         @JavascriptInterface public String alertProblems() {
             AudioManager a = getSystemService(AudioManager.class);
             StringBuilder s = new StringBuilder();
@@ -179,13 +192,36 @@ public final class MainActivity extends Activity {
             else if (a.getStreamVolume(AudioManager.STREAM_NOTIFICATION) == 0) s.append("notify ");
             if (a.getStreamVolume(AudioManager.STREAM_ALARM) <= a.getStreamMaxVolume(AudioManager.STREAM_ALARM) / 4) s.append("alarm ");
             if (Build.VERSION.SDK_INT >= 34 && !getSystemService(NotificationManager.class).canUseFullScreenIntent()) s.append("screen ");
+            if (getSystemService(NotificationManager.class).getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_NONE) s.append("dnd ");
+            if (Build.VERSION.SDK_INT >= 31 && !Reminders.alarms(MainActivity.this).canScheduleExactAlarms()) s.append("exact ");
+            if (!getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())
+                    || Build.VERSION.SDK_INT >= 28 && getSystemService(ActivityManager.class).isBackgroundRestricted()) s.append("battery ");
             return s.toString();
         }
         @JavascriptInterface public void openSoundSettings() { settings(new Intent(Settings.ACTION_SOUND_SETTINGS)); }
         @JavascriptInterface public void openFullScreenSettings() {
             if (Build.VERSION.SDK_INT >= 34) settings(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.fromParts("package", getPackageName(), null)));
         }
-        @JavascriptInterface public void openBatterySettings() { settings(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+        @JavascriptInterface public void openExactSettings() {
+            if (Build.VERSION.SDK_INT >= 31) settings(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", getPackageName(), null)));
+        }
+        /** Asks to run without battery limits, or opens the app's page when it was restricted by hand. */
+        @SuppressLint("BatteryLife")
+        @JavascriptInterface public void askBattery() {
+            boolean free = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+            settings(new Intent(free ? Settings.ACTION_APPLICATION_DETAILS_SETTINGS : Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", getPackageName(), null)));
+        }
+        @JavascriptInterface public String maker() { return Build.MANUFACTURER.toLowerCase(Locale.ROOT); }
+        /** Opens the maker's own list of apps that may run, or the app's page if this phone keeps it elsewhere. */
+        @JavascriptInterface public void openAutostart() {
+            runOnUiThread(() -> {
+                for (String[] p : AUTOSTART) {
+                    try { startActivity(new Intent().setClassName(p[0], p[1])); return; }
+                    catch (ActivityNotFoundException | SecurityException e) { /* not this maker */ }
+                }
+                settings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+            });
+        }
         @JavascriptInterface public void vibrate(int ms) {
             getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
         }
@@ -198,6 +234,10 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void focus(double end) { Reminders.focus(MainActivity.this, (long) end, 0); }
         @JavascriptInterface public void pauseFocus(double left) { Reminders.focus(MainActivity.this, 0, (long) left); }
+        /** When the running timer ends by the phone's clock now, which may have been changed since it started. */
+        @JavascriptInterface public double focusEnd() {
+            return Reminders.focusEnd(MainActivity.this) > 0 ? System.currentTimeMillis() + Reminders.focusLeft(MainActivity.this) : 0;
+        }
         @JavascriptInterface public void testFocus() { Reminders.testFocus(MainActivity.this); }
         @JavascriptInterface public boolean focusRinging() { return Alerts.FOCUS.equals(AlarmService.current); }
         @JavascriptInterface public void dismissFocus() {

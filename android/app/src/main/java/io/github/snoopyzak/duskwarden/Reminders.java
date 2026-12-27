@@ -1,12 +1,19 @@
 package io.github.snoopyzak.duskwarden;
 
 import android.app.AlarmManager;
+import android.app.KeyguardManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.text.format.DateFormat;
+import android.util.Log;
 import java.time.ZoneId;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.Set;
 import org.json.JSONArray;
@@ -53,12 +60,24 @@ final class Reminders {
         JSONArray d = t.getJSONArray("days");
         for (int i = 0; i < d.length(); i++) days.add(d.getInt(i));
         NextAlarm n = NextAlarm.after(System.currentTimeMillis(), ZoneId.systemDefault(), t.getString("date"), t.getString("time"), t.getInt("lead"), days, t.optBoolean("monthly"), off(t));
-        if (n != null) set(c, n.at, intent(c, RING, t.getString("id"), n.date, t.getString("title")));
+        if (n != null) setFor(c, t, n.at, intent(c, RING, t.getString("id"), n.date, t.getString("title")));
+    }
+
+    private static boolean exact(Context c) { return Build.VERSION.SDK_INT < 31 || alarms(c).canScheduleExactAlarms(); }
+
+    private static void setFor(Context c, JSONObject t, long at, PendingIntent p) {
+        if (t != null && t.optInt("pri", 1) >= Alerts.URGENT) setClock(c, at, p); else set(c, at, p);
+    }
+
+    /** An alarm clock, which Android rings on time even while the phone saves power. It shows the alarm icon. */
+    static void setClock(Context c, long at, PendingIntent p) {
+        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        if (exact(c)) alarms(c).setAlarmClock(new AlarmManager.AlarmClockInfo(at, open), p); else set(c, at, p);
     }
 
     static void set(Context c, long at, PendingIntent p) {
         AlarmManager m = alarms(c);
-        if (Build.VERSION.SDK_INT < 31 || m.canScheduleExactAlarms()) m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p);
+        if (exact(c)) m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p);
         else m.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p);
     }
 
@@ -66,7 +85,7 @@ final class Reminders {
 
     /** The data URI makes each task and action a distinct PendingIntent. */
     static PendingIntent intent(Context c, String action, String id, String date, String title) {
-        Intent i = new Intent(c, AlarmReceiver.class).setAction(action).setData(Uri.fromParts("dusk", id, null))
+        Intent i = new Intent(c, AlarmReceiver.class).setAction(action).setData(Uri.fromParts("dusk", id, null)).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 .putExtra("id", id).putExtra("date", date).putExtra("title", title);
         return PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -79,12 +98,14 @@ final class Reminders {
             return;
         }
         if (action.equals(FOCUS_END)) {
-            Store.write(c, Store.FOCUS, "0");
-            Alerts.clearCountdown(c);
-            Alerts.show(c, id, "", title, "Well done. Take a short break.", Alerts.URGENT, false);
+            focusDue(c);
             return;
         }
-        if (action.equals(STOP)) { Alerts.cancel(c, id); return; }
+        if (action.equals(STOP)) {
+            if (id.equals(Alerts.FOCUS)) focus(c, 0, 0);
+            Alerts.cancel(c, id);
+            return;
+        }
         JSONObject t = find(c, id);
         if (action.equals(RING) || action.equals(SNOOZED)) {
             if (t == null) return;
@@ -92,7 +113,7 @@ final class Reminders {
             if (action.equals(RING)) setNext(c, t);
         } else if (action.equals(SNOOZE)) {
             Alerts.cancel(c, id);
-            set(c, System.currentTimeMillis() + 600_000, intent(c, SNOOZED, id, date, title));
+            setFor(c, t, System.currentTimeMillis() + 600_000, intent(c, SNOOZED, id, date, title));
         } else if (action.equals(DONE)) {
             Alerts.cancel(c, id);
             JSONArray pending = new JSONArray(Store.read(c, Store.PENDING, "[]"));
@@ -104,21 +125,74 @@ final class Reminders {
         }
     }
 
-    private static PendingIntent focusEnd(Context c) { return intent(c, FOCUS_END, Alerts.FOCUS, "", "Focus complete"); }
+    // ---------- focus timer ----------
+    // The file holds the end by the phone's clock, then by its uptime and the number of the boot that belongs to.
+    // Uptime ignores clock changes. The end stays there until the alarm is dismissed, so it is never lost on the way.
+
+    private static PendingIntent focusAlarm(Context c) { return intent(c, FOCUS_END, Alerts.FOCUS, "", "Focus complete"); }
+
+    private static String boot(Context c) { return Integer.toString(Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, 0)); }
+
+    private static long[] focusTimes(Context c) {
+        String[] p = Store.read(c, Store.FOCUS, "0").trim().split(" ");
+        try {
+            long end = Long.parseLong(p[0]);
+            return new long[]{end, p.length > 2 && p[2].equals(boot(c)) ? Long.parseLong(p[1]) : SystemClock.elapsedRealtime() + end - System.currentTimeMillis()};
+        } catch (NumberFormatException e) { return new long[]{0, 0}; }
+    }
+
+    /** When the focus timer ends or ended, or 0 without one. */
+    static long focusEnd(Context c) { return focusTimes(c)[0]; }
+
+    static long focusLeft(Context c) { return focusTimes(c)[1] - SystemClock.elapsedRealtime(); }
 
     /** Starts, pauses or ends the focus countdown. Pass 0 for whichever does not apply. */
     static synchronized void focus(Context c, long end, long pausedLeft) {
-        Store.write(c, Store.FOCUS, Long.toString(end));
-        if (end > 0) set(c, end, focusEnd(c)); else alarms(c).cancel(focusEnd(c));
-        if (end > System.currentTimeMillis() || pausedLeft > 0) Alerts.countdown(c, end, pausedLeft); else Alerts.clearCountdown(c);
+        if (end > 0) {
+            Store.write(c, Store.FOCUS, end + " " + (SystemClock.elapsedRealtime() + end - System.currentTimeMillis()) + " " + boot(c));
+            setClock(c, end, focusAlarm(c));
+        } else focusDone(c);
+        if (pausedLeft > 0) Alerts.paused(c, pausedLeft); else Alerts.clearCountdown(c);
+        AlarmService.focusChanged(c, end > 0);
     }
 
-    static void testFocus(Context c) { set(c, System.currentTimeMillis() + 5000, focusEnd(c)); }
+    static synchronized void focusDone(Context c) {
+        Store.write(c, Store.FOCUS, "0");
+        alarms(c).cancel(focusAlarm(c));
+    }
 
-    /** After a reboot or an update, picks a running focus timer up again. */
-    static void restoreFocus(Context c) {
-        long end = Long.parseLong(Store.read(c, Store.FOCUS, "0"));
-        if (end > System.currentTimeMillis()) focus(c, end, 0);
+    /** The timer is over: from the service, the alarm clock or a restart, whichever notices first. Rings once. */
+    static synchronized void focusDue(Context c) {
+        long end = focusEnd(c), late = -focusLeft(c);
+        if (end <= 0 || late < -1000 || Alerts.FOCUS.equals(AlarmService.current)) return;
+        Log.i("Duskwarden", "Focus timer ended, noticed after " + late + " ms");
+        // Far too late, or late with someone already looking at the phone: say so instead of a sudden alarm.
+        if (late > 900_000 || late > 60_000 && c.getSystemService(PowerManager.class).isInteractive() && !c.getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+            focusLate(c, end, "Your phone held Duskwarden back. Open Focus to fix it.");
+            return;
+        }
+        Alerts.clearCountdown(c);
+        Alerts.show(c, Alerts.FOCUS, "", "Focus complete", "Well done. Take a short break.", Alerts.URGENT, false);
+    }
+
+    private static void focusLate(Context c, long end, String why) {
+        focusDone(c);
+        Alerts.clearCountdown(c);
+        AlarmService.focusChanged(c, false);
+        Alerts.show(c, Alerts.FOCUS, "", "Focus ended at " + DateFormat.getTimeFormat(c).format(new Date(end)), why, MainActivity.showing ? Alerts.INFO : Alerts.NORMAL, false);
+    }
+
+    static void testFocus(Context c) { focus(c, System.currentTimeMillis() + 5000, 0); }
+
+    /** After a restart, an update or a clock change, picks a running focus timer up again. */
+    static synchronized void restoreFocus(Context c, boolean restarted) {
+        long end = focusEnd(c);
+        if (end <= 0 || Alerts.FOCUS.equals(AlarmService.current)) return;
+        long now = System.currentTimeMillis();
+        end = now + focusLeft(c);
+        if (end > now) focus(c, end, 0);
+        else if (now - end > 60_000) focusLate(c, end, restarted ? "Your phone was off at that time." : "Duskwarden could not run at that time.");
+        else focusDue(c);
     }
 
     /** Returns tasks ticked off from notifications since the last call. */

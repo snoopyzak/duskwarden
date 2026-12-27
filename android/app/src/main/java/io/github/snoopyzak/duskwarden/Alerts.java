@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.net.Uri;
+import android.os.Build;
 import android.text.format.DateFormat;
 import java.util.Date;
 
@@ -23,7 +24,7 @@ final class Alerts {
     static final long FOCUS_RING = 30_000, FOCUS_PAUSE = 30_000;
     static final int FOCUS_ROUNDS = 15;
     private static final String COUNTDOWN = "focus_1";
-    private static final int COUNTDOWN_ID = 1;
+    static final int COUNTDOWN_ID = 1;
     private static final String[] IDS = {"info", "alert_normal_1", "alert_important_1", "alert_urgent_1"};
     private static final String RINGING = "alarm_1";
     private static final int[] COLORS = {0xFF1D7A66, 0xFF1D7A66, 0xFFB07A1E, 0xFFD2502A};
@@ -63,8 +64,8 @@ final class Alerts {
         createChannels(c);
         NotificationManager m = c.getSystemService(NotificationManager.class);
         Intent details = new Intent().putExtra("id", id).putExtra("date", date).putExtra("title", title).putExtra("body", body).putExtra("actions", actions);
-        // Without notifications there would be no way to stop the alarm, so do not start it.
-        if (pri == URGENT && m.areNotificationsEnabled()) {
+        // Without notifications only the app could stop the alarm, so ring just for a timer that was started there.
+        if (pri == URGENT && (FOCUS.equals(id) || m.areNotificationsEnabled())) {
             clear(m, id);
             if (AlarmService.start(c, details)) return;
         }
@@ -73,21 +74,34 @@ final class Alerts {
         m.notify(id, (int) (System.currentTimeMillis() / 100), pri == URGENT ? urgent(c, details, false) : builder(c, IDS[pri], pri, details).build());
     }
 
-    /** Shows the time left while a focus timer runs. Android counts down by itself, so the app can be closed. */
-    static void countdown(Context c, long end, long pausedLeft) {
+    /** The countdown. Android counts down by itself, and AlarmService shows it while the timer runs. */
+    static Notification running(Context c, long end) {
         createChannels(c);
-        long s = (pausedLeft + 999) / 1000;
-        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(c, COUNTDOWN).setSmallIcon(R.drawable.ic_notify).setColor(COLORS[NORMAL])
-                .setCategory(Notification.CATEGORY_PROGRESS).setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
-                .setGroup(FOCUS); // its own group, or Android bundles it with the task alerts
-        if (pausedLeft > 0) b.setContentTitle("Focus paused").setContentText(s / 60 + (s % 60 < 10 ? ":0" : ":") + s % 60 + " left").setShowWhen(false);
-        else b.setContentTitle("Focus timer").setContentText("Ends at " + DateFormat.getTimeFormat(c).format(new Date(end)))
-                .setWhen(end).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
-                .setTimeoutAfter(Math.max(1, end - System.currentTimeMillis()));
-        c.getSystemService(NotificationManager.class).notify(COUNTDOWN, COUNTDOWN_ID, b.build());
+        Notification.Builder b = countdown(c).setContentTitle("Focus timer").setContentText("Rings at " + DateFormat.getTimeFormat(c).format(new Date(end)))
+                .setWhen(end).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true);
+        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        return b.build();
     }
+
+    static void paused(Context c, long left) {
+        createChannels(c);
+        long s = (left + 999) / 1000;
+        post(c, countdown(c).setContentTitle("Focus paused").setContentText(s / 60 + (s % 60 < 10 ? ":0" : ":") + s % 60 + " left").setShowWhen(false).build());
+    }
+
+    /** Keeps the countdown visible while the service's own notification is another alarm. */
+    static void showCountdown(Context c) {
+        if (Reminders.focusEnd(c) > System.currentTimeMillis()) post(c, running(c, Reminders.focusEnd(c)));
+    }
+
+    private static Notification.Builder countdown(Context c) {
+        return new Notification.Builder(c, COUNTDOWN).setSmallIcon(R.drawable.ic_notify).setColor(COLORS[NORMAL])
+                .setCategory(Notification.CATEGORY_PROGRESS).setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setOnlyAlertOnce(true)
+                .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                .setGroup(FOCUS); // its own group, or Android bundles it with the task alerts
+    }
+
+    private static void post(Context c, Notification n) { c.getSystemService(NotificationManager.class).notify(COUNTDOWN, COUNTDOWN_ID, n); }
 
     static void clearCountdown(Context c) { c.getSystemService(NotificationManager.class).cancel(COUNTDOWN, COUNTDOWN_ID); }
 
@@ -118,7 +132,7 @@ final class Alerts {
 
     /** Clears a task's alert and stops it ringing. */
     static void cancel(Context c, String id) {
-        if (id.equals(AlarmService.current)) c.stopService(new Intent(c, AlarmService.class));
+        AlarmService.answered(id);
         clear(c.getSystemService(NotificationManager.class), id);
     }
 
