@@ -75,11 +75,13 @@ if grep_dead; then echo 'note: Play services crashed on the emulator, skipping t
 else [ "$(js 'document.querySelector("#sheet").textContent.includes("new in 9.9.9")')" = true ]; echo 'ok: it says what is new'; fi
 
 # Look at every screen on a real device.
+alive() { if ! adb shell pidof $P >/dev/null; then echo 'note: the app was gone, reopening it'; adb logcat -d | grep -E "Killing .*$P" || true; adb shell am start -W -n $P/.MainActivity >/dev/null; wait_js 'typeof U === "object"'; fi; }
+alive
 js 'hide(); A.rankok(); S = fresh(); demo(); commit()' >/dev/null
-for t in home list note focus me; do js "A.tab({ t: '$t' })" >/dev/null; sleep 1; adb exec-out screencap -p > smoke/screen-$t.png; done
-js 'A.page({ p: "settings" })' >/dev/null; sleep 1; adb exec-out screencap -p > smoke/screen-settings.png
-js 'A.tab({ t: "home" }); taskSheet()' >/dev/null; sleep 3; adb exec-out screencap -p > smoke/screen-form.png
-js 'S = fresh(); hide(); draw(); welcome()' >/dev/null; sleep 2; adb exec-out screencap -p > smoke/screen-welcome.png
+for t in home list note focus me; do alive; js "A.tab({ t: '$t' })" >/dev/null; sleep 1; adb exec-out screencap -p > smoke/screen-$t.png; done
+alive; js 'A.page({ p: "settings" })' >/dev/null; sleep 1; adb exec-out screencap -p > smoke/screen-settings.png
+alive; js 'A.tab({ t: "home" }); taskSheet()' >/dev/null; sleep 3; adb exec-out screencap -p > smoke/screen-form.png
+alive; js 'S = fresh(); hide(); draw(); welcome()' >/dev/null; sleep 2; adb exec-out screencap -p > smoke/screen-welcome.png
 adb logcat -d > smoke/logcat-update.txt
 if grep -E "FATAL EXCEPTION|chromium.*Uncaught" smoke/logcat-update.txt; then exit 1; fi
 echo 'ok: no crashes while updating'

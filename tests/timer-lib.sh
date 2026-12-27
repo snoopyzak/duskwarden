@@ -8,7 +8,11 @@ until_true() { for _ in $(seq "${2:-30}"); do if eval "$1"; then return 0; fi; s
 playing() { local all; all=$(adb shell dumpsys audio | grep 'state:started' || true); grep -q USAGE_ALARM <<<"$all"; }
 serving() { local all; all=$(adb shell dumpsys activity services $P); grep -q 'isForeground=true' <<<"$all"; }
 open_app() { adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; adb shell am start -W -n $P/.MainActivity >/dev/null; until_true '[ "$(js "typeof S" 2>/dev/null)" = object ]'; }
-start_timer() { adb logcat -c; js "S.focus = { end: Date.now() + $1 * 1000, min: 1 }; syncFocus(); commit()" >/dev/null; until_true serving 10; }
+# The emulator's Play services sometimes crash and take the open app down, so make sure it runs before a timer starts.
+start_timer() {
+  if ! adb shell pidof $P >/dev/null; then echo 'note: the app was gone between two timers'; adb logcat -d | grep -E "Killing .*$P|has died" || true; open_app; fi
+  adb logcat -d >> smoke/logcat-before.txt; adb logcat -c; js "S.focus = { end: Date.now() + $1 * 1000, min: 1 }; syncFocus(); commit()" >/dev/null; until_true serving 10
+}
 kill_app() { adb shell run-as $P kill -9 $(adb shell pidof $P | tr -d '\r'); }
 late() { adb logcat -d -s Duskwarden:I | sed -n 's/.*noticed after \(-*[0-9]*\) ms.*/\1/p' | head -1; }
 rings() { # rings LABEL SECONDS_TO_WAIT: the alarm must sound, and at most 2 seconds late

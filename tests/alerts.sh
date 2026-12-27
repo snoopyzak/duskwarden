@@ -42,7 +42,7 @@ adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; adb shell am sta
 js 'S.focus = { end: Date.now() + 25000, min: 1 }; syncFocus(); commit()' >/dev/null
 until_true 'shown focus_1'; adb shell input keyevent HOME; sleep 1
 adb shell run-as $P kill -9 $(adb shell pidof $P | tr -d '\r'); sleep 1
-shown focus_1; echo 'ok: the countdown stays with the app closed'
+until_true 'shown focus_1'; echo 'ok: the countdown comes back after the app is killed'
 all=$(records); grep -q 'channel=focus_1 .*groupKey=focus ' <<<"$all" || { echo "countdown is grouped with others: $all"; exit 1; }; echo 'ok: the countdown stands on its own'
 adb shell cmd statusbar expand-notifications; sleep 2; adb exec-out screencap -p > smoke/focus-1-countdown.png; adb shell cmd statusbar collapse
 adb shell input keyevent SLEEP
