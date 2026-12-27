@@ -5,8 +5,11 @@ P=io.github.snoopyzak.duskwarden
 js() { node tests/cdp.js "$1"; }
 trap 'adb logcat -d > smoke/logcat-alerts.txt; adb shell dumpsys notification --noredact > smoke/notifications.txt; adb shell dumpsys audio > smoke/audio.txt' EXIT
 until_true() { for _ in $(seq 30); do if eval "$1"; then return 0; fi; sleep 1; done; echo "timed out: $1"; adb exec-out screencap -p > smoke/timeout.png; return 1; }
-shown() { adb shell dumpsys notification --noredact | sed -n '/Notification List:/,/^  [A-Z]/p' | grep -A60 "pkg=$P" | grep -q "$1"; }
-playing() { adb shell dumpsys audio | grep "state:started" | grep -q "$1"; }
+# These read all the output first: with pipefail, "dumpsys | grep -q" fails when grep finds its match and quits early.
+records() { local all; all=$(adb shell dumpsys notification --noredact | sed -n '/Notification List:/,/^  [A-Z]/p'); grep "NotificationRecord(.*pkg=$P " <<<"$all" || true; }
+shown() { local all; all=$(records | grep -v 'tag=ranker_group ' || true); grep -q "channel=$1 " <<<"$all"; }
+playing() { local all; all=$(adb shell dumpsys audio | grep 'state:started' || true); grep -q "$1" <<<"$all"; }
+resumed() { local all; all=$(adb shell dumpsys activity activities | grep ResumedActivity || true); grep -q "$1" <<<"$all"; }
 adb install -r smoke/old.apk; adb shell pm grant $P android.permission.POST_NOTIFICATIONS; adb logcat -c
 adb shell am start -W -n $P/.MainActivity
 until_true '[ "$(js "typeof S" 2>/dev/null)" = object ]'
@@ -22,7 +25,7 @@ until_true 'shown alert_important_1'; adb exec-out screencap -p > smoke/alert-2.
 # Urgent, as a real task on a sleeping phone.
 js 'S.tasks.push(newTask({ id: "urgent", title: "Submit the form", date: today(), time: "00:00", pri: 3, repeat: [] })); commit(); N.test(3)' >/dev/null
 adb shell input keyevent SLEEP
-until_true 'adb shell dumpsys activity activities | grep ResumedActivity | grep -q AlarmActivity'; echo 'ok: urgent alert wakes the phone full screen'
+until_true 'resumed AlarmActivity'; echo 'ok: urgent alert wakes the phone full screen'
 adb shell cmd notification post -t Other other 'A message from another app' >/dev/null
 sleep 8; playing USAGE_ALARM || { sleep 1; playing USAGE_ALARM; }; echo 'ok: it keeps ringing while other apps notify'
 adb exec-out screencap -p > smoke/alert-3.png
@@ -40,6 +43,7 @@ js 'S.focus = { end: Date.now() + 25000, min: 1 }; syncFocus(); commit()' >/dev/
 until_true 'shown focus_1'; adb shell input keyevent HOME; sleep 1
 adb shell run-as $P kill -9 $(adb shell pidof $P | tr -d '\r'); sleep 1
 shown focus_1; echo 'ok: the countdown stays with the app closed'
+all=$(records); grep -q 'channel=focus_1 .*groupKey=focus ' <<<"$all" || { echo "countdown is grouped with others: $all"; exit 1; }; echo 'ok: the countdown stands on its own'
 adb shell cmd statusbar expand-notifications; sleep 2; adb exec-out screencap -p > smoke/focus-1-countdown.png; adb shell cmd statusbar collapse
 adb shell input keyevent SLEEP
 until_true 'playing USAGE_ALARM'; echo 'ok: the focus alarm rings with the app closed'

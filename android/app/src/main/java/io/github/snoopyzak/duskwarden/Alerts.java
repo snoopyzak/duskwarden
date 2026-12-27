@@ -80,7 +80,8 @@ final class Alerts {
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(c, COUNTDOWN).setSmallIcon(R.drawable.ic_notify).setColor(COLORS[NORMAL])
                 .setCategory(Notification.CATEGORY_PROGRESS).setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open);
+                .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
+                .setGroup(FOCUS); // its own group, or Android bundles it with the task alerts
         if (pausedLeft > 0) b.setContentTitle("Focus paused").setContentText(s / 60 + (s % 60 < 10 ? ":0" : ":") + s % 60 + " left").setShowWhen(false);
         else b.setContentTitle("Focus timer").setContentText("Ends at " + DateFormat.getTimeFormat(c).format(new Date(end)))
                 .setWhen(end).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)

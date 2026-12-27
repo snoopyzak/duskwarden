@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Installs the app on an emulator and checks that a reminder rings while the app is closed.
 set -euo pipefail
+# Reads everything before searching: with pipefail, "| grep -q" can fail on a match because it quits early.
+has() { local all; all=$(cat); grep -q "$1" <<<"$all"; }
 P=io.github.snoopyzak.duskwarden
 mkdir -p smoke
 trap 'adb logcat -d > smoke/logcat.txt' EXIT
@@ -22,8 +24,8 @@ adb shell run-as $P cp /data/local/tmp/state.json files/state.json
 
 # Sharing text opens the app and saves a note.
 adb shell "am start -W -a android.intent.action.SEND -t text/plain -n $P/.MainActivity --es android.intent.extra.TEXT 'Shared note'"
-for _ in $(seq 20); do state | grep -q 'Shared note' && break; sleep 2; done
-state | grep -q 'Shared note'; echo 'ok: shared text became a note'
+for _ in $(seq 20); do state | has 'Shared note' && break; sleep 2; done
+state | has 'Shared note'; echo 'ok: shared text became a note'
 sleep 6 # let the "Saved" message go, so only Back can change the screen
 adb exec-out screencap -p > smoke/1-notes.png
 adb shell input keyevent BACK
@@ -33,15 +35,15 @@ for _ in $(seq 10); do
   if [ $(stat -c %s smoke/2-tasks.png) -gt $(($(stat -c %s smoke/1-notes.png) * 3 / 2)) ]; then break; fi
 done
 [ $(stat -c %s smoke/2-tasks.png) -gt $(($(stat -c %s smoke/1-notes.png) * 3 / 2)) ]
-adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q $P; echo 'ok: Back returns to Tasks'
+adb shell dumpsys activity activities | grep -E 'ResumedActivity' | has $P; echo 'ok: Back returns to Tasks'
 
 # Leave and kill the process; the alarm must survive.
 adb shell input keyevent HOME; sleep 2
 pid=$(adb shell pidof $P | tr -d '\r')
 adb shell run-as $P kill -9 $pid; sleep 1 # unlike force-stop, this keeps alarms, as Android does when it reclaims memory
 if adb shell pidof $P; then echo 'app process still running'; exit 1; fi
-for _ in $(seq 40); do adb shell dumpsys notification --noredact | grep -q 'Smoke task' && break; sleep 4; done
-adb shell dumpsys notification --noredact | grep -q 'Smoke task'; echo 'ok: reminder rang with the app closed'
+for _ in $(seq 40); do adb shell dumpsys notification --noredact | has 'Smoke task' && break; sleep 4; done
+adb shell dumpsys notification --noredact | has 'Smoke task'; echo 'ok: reminder rang with the app closed'
 
 # Tick it off from the notification.
 adb shell cmd statusbar expand-notifications; sleep 3
@@ -59,8 +61,8 @@ done
 adb shell input tap $xy; sleep 2
 adb shell cmd statusbar collapse
 adb shell am start -W -n $P/.MainActivity
-for _ in $(seq 15); do state | grep -q '"xp":10' && break; sleep 2; done
-state | grep -q '"xp":10'; echo 'ok: Done on the notification finished the task'
+for _ in $(seq 15); do state | has '"xp":10' && break; sleep 2; done
+state | has '"xp":10'; echo 'ok: Done on the notification finished the task'
 for _ in $(seq 10); do
   adb exec-out screencap -p > smoke/4-done.png
   if [ $(stat -c %s smoke/4-done.png) -gt 120000 ]; then break; fi # a blank screen is far smaller

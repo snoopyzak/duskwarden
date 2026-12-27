@@ -2,6 +2,8 @@
 # Checks the in-app update: the installed app finds, downloads and installs a newer build, and keeps its data.
 # Expects the current build in smoke/old.apk and a 9.9.9 build in smoke/new.apk.
 set -euo pipefail
+# Reads everything before searching: with pipefail, "| grep -q" can fail on a match because it quits early.
+has() { local all; all=$(cat); grep -q "$1" <<<"$all"; }
 P=io.github.snoopyzak.duskwarden
 js() { node tests/cdp.js "$1"; }
 wait_js() { for _ in $(seq 30); do if [ "$(js "$1" 2>/dev/null)" = true ]; then return 0; fi; sleep 2; done; echo "timed out: $1"; js 'JSON.stringify(U)' || true; return 1; }
@@ -56,14 +58,14 @@ wait_js 'U.state === "error"'; echo 'ok: a download with the wrong fingerprint i
 cp smoke/good.json smoke/latest.json
 js 'document.querySelector("[data-act=update]").click()'
 tap Update
-for _ in $(seq 30); do adb shell dumpsys package $P | grep -q 'versionName=9.9.9' && break; sleep 2; done
-adb shell dumpsys package $P | grep -q 'versionName=9.9.9'; echo 'ok: the app updated itself'
-for _ in $(seq 10); do adb shell dumpsys notification --noredact | grep -q 'Duskwarden is up to date' && break; sleep 2; done
-adb shell dumpsys notification --noredact | grep -q 'Duskwarden is up to date'; echo 'ok: a notification offers to reopen it'
+for _ in $(seq 30); do adb shell dumpsys package $P | has 'versionName=9.9.9' && break; sleep 2; done
+adb shell dumpsys package $P | has 'versionName=9.9.9'; echo 'ok: the app updated itself'
+for _ in $(seq 10); do adb shell dumpsys notification --noredact | has 'Duskwarden is up to date' && break; sleep 2; done
+adb shell dumpsys notification --noredact | has 'Duskwarden is up to date'; echo 'ok: a notification offers to reopen it'
 # The emulator's Play services sometimes crash and take connected apps down, so reopen if needed.
-grep_dead() { adb logcat -d | grep -q 'in dying proc com.google.android.gms'; }
+grep_dead() { adb logcat -d | has 'in dying proc com.google.android.gms'; }
 for _ in $(seq 20); do
-  if ! adb shell pidof $P >/dev/null || ! adb shell dumpsys activity activities | grep ResumedActivity | grep -q $P; then adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 4; fi
+  if ! adb shell pidof $P >/dev/null || ! adb shell dumpsys activity activities | grep ResumedActivity | has $P; then adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 4; fi
   seen=$(js 'JSON.stringify([VERSION, S.name, S.ver, S.tasks.length])' || true); echo "after update: $seen"
   if [ "$seen" = '["9.9.9","Keeps data","9.9.9",1]' ]; then break; fi
   sleep 3
