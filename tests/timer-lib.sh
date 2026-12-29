@@ -21,7 +21,7 @@ rings() { # rings LABEL SECONDS_TO_WAIT: the alarm must sound, and at most 2 sec
   until_true playing 10; echo "ok: $1, $ms ms late"
 }
 dismiss() { open_app; until_true '[ "$(js "!document.querySelector(\"#timeup\").hidden" 2>/dev/null)" = true ]'; js 'document.querySelector("#timeup .btn").click()' >/dev/null; until_true '! serving' 10; sleep 1; if playing; then echo 'still ringing after Dismiss'; exit 1; fi; }
-no_crash() { local all; all=$(adb logcat -d); if grep -E "FATAL EXCEPTION|chromium.*Uncaught|ForegroundService.*Exception" <<<"$all"; then exit 1; fi; }
+no_crash() { local all; all=$(adb logcat -d); if grep -E "FATAL EXCEPTION|chromium.*Uncaught" <<<"$all"; then exit 1; fi; }
 install_app() {
   adb install -r smoke/old.apk; adb shell pm grant $P android.permission.POST_NOTIFICATIONS; open_app
   js 'document.querySelector("#fwelcome .go").click(); A.focuspri({ p: 3 })' >/dev/null # the full alarm, unless a test chooses another

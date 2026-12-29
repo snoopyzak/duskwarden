@@ -13,8 +13,8 @@ android {
         minSdk 26
         targetSdk 35
         // -PtestVersion=9.9.9 builds a newer copy, so CI can test updating.
-        versionCode project.hasProperty('testVersion') ? 999 : 10
-        versionName project.findProperty('testVersion') ?: '1.5.1'
+        versionCode project.hasProperty('testVersion') ? 999 : 11
+        versionName project.findProperty('testVersion') ?: '1.5.2'
     }
     buildFeatures { buildConfig true }
     buildTypes {

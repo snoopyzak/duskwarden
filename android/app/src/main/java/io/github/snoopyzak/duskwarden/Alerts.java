@@ -24,9 +24,9 @@ final class Alerts {
     static final long FOCUS_RING = 30_000, FOCUS_PAUSE = 30_000;
     static final int FOCUS_ROUNDS = 15;
     private static final String COUNTDOWN = "focus_1";
-    static final int COUNTDOWN_ID = 1;
+    static final int COUNTDOWN_ID = 1, FOCUS_NOTE_ID = 2;
     private static final String[] IDS = {"info", "alert_normal_1", "alert_important_1", "alert_urgent_1"};
-    private static final String RINGING = "alarm_1";
+    private static final String RINGING = "alarm_1", FOCUS_NOTE = "focus_alert_1";
     private static final int[] COLORS = {0xFF1D7A66, 0xFF1D7A66, 0xFFB07A1E, 0xFFD2502A};
 
     static void createChannels(Context c) {
@@ -40,6 +40,10 @@ final class Alerts {
         ringing.setSound(null, null);
         ringing.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         m.createNotificationChannel(ringing);
+        NotificationChannel note = new NotificationChannel(FOCUS_NOTE, "Focus alert", NotificationManager.IMPORTANCE_HIGH);
+        note.setSound(null, null); // AlarmService plays it
+        note.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        m.createNotificationChannel(note);
         // Default importance keeps the countdown on the lock screen; it makes no sound of its own.
         NotificationChannel countdown = new NotificationChannel(COUNTDOWN, "Focus countdown", NotificationManager.IMPORTANCE_DEFAULT);
         countdown.setSound(null, null);
@@ -69,6 +73,7 @@ final class Alerts {
             clear(m, id);
             if (AlarmService.start(c, details)) return;
         }
+        if (pri == IMPORTANT && FOCUS.equals(id) && AlarmService.start(c, details.putExtra("once", true))) return;
         // Android opens the full-screen alarm only for a new notification, never for one that replaces another.
         clear(m, id);
         m.notify(id, (int) (System.currentTimeMillis() / 100), pri == URGENT ? urgent(c, details, false) : builder(c, IDS[pri], pri, details).build());
@@ -130,9 +135,20 @@ final class Alerts {
         return n;
     }
 
+    /** The important focus alert. Silent, because AlarmService makes the sound. */
+    static Notification focusNote(Context c, Intent d) {
+        createChannels(c);
+        Notification.Builder b = builder(c, FOCUS_NOTE, IMPORTANT, d);
+        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        return b.build();
+    }
+
+    static void clearFocusNote(Context c) { c.getSystemService(NotificationManager.class).cancel(FOCUS_NOTE_ID); }
+
     /** Clears a task's alert and stops it ringing. */
     static void cancel(Context c, String id) {
         AlarmService.answered(id);
+        if (FOCUS.equals(id)) clearFocusNote(c);
         clear(c.getSystemService(NotificationManager.class), id);
     }
 

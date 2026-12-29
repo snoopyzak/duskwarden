@@ -151,6 +151,7 @@ final class Reminders {
         if (end > 0) {
             Store.write(c, Store.FOCUS, end + " " + (SystemClock.elapsedRealtime() + end - System.currentTimeMillis()) + " " + boot(c));
             setClock(c, end, focusAlarm(c));
+            Alerts.clearFocusNote(c); // from the timer before
         } else focusDone(c);
         if (pausedLeft > 0) Alerts.paused(c, pausedLeft); else Alerts.clearCountdown(c);
         AlarmService.focusChanged(c, end > 0);
