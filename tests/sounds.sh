@@ -23,7 +23,7 @@ i = ids[-1]; ev = re.findall(r'\d\d-\d\d (\d\d:\d\d:\d\d:\d+) (?:player piid:%s 
 start = next(t(a) for a, b, c in ev if b == 'started'); end = next(t(a) for a, b, c in ev if (b in ('paused', 'stopped') or c) and t(a) > start)
 n = (end - start).total_seconds(); assert n < 2.6, 'it played for %.1f s, like the important sound' % n; print('ok: the soft chime plays, %.1f s' % n)
 PY
-[ -z "$(adb logcat -d | grep -E 'NotificationPlayer.*error|RingtonePlayer.*(rror|ailed)' || true)" ]
+[ -z "$(adb logcat -d | grep -E "error loading sound for android.resource://$P" || true)" ]; echo 'ok: Android could load it' # the emulator lacks its own default sound
 
 # An important task after the same update.
 adb logcat -c; js 'N.test(2)' >/dev/null; until_true '[ -n "$(played)" ]' 20; ms=$(played); [ "$ms" -ge 2800 ] && [ "$ms" -le 6000 ]; echo "ok: the important sound plays in full, $ms ms"
