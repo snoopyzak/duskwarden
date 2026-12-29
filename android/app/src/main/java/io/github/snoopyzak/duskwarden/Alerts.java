@@ -14,7 +14,7 @@ import java.util.Date;
 
 /**
  * How each priority sounds and looks. Android fixes a channel's sound when it is created,
- * so changing one here needs a new channel id.
+ * so changing one here needs a new channel id. Name the file, never its resource number: those move between versions.
  */
 final class Alerts {
     static final int INFO = 0, NORMAL = 1, IMPORTANT = 2, URGENT = 3;
@@ -25,7 +25,7 @@ final class Alerts {
     static final int FOCUS_ROUNDS = 15;
     private static final String COUNTDOWN = "focus_1";
     static final int COUNTDOWN_ID = 1;
-    private static final String[] IDS = {"info", "alert_normal_1", "alert_important_1", "alert_urgent_1"};
+    private static final String[] IDS = {"info", "alert_normal_2", "alert_important_2", "alert_urgent_2"};
     private static final String RINGING = "alarm_1", NOTE = "alert_note_1", TASK = "duskwarden.task";
     private static final int[] COLORS = {0xFF1D7A66, 0xFF1D7A66, 0xFFB07A1E, 0xFFD2502A};
 
@@ -33,8 +33,8 @@ final class Alerts {
         NotificationManager m = c.getSystemService(NotificationManager.class);
         m.deleteNotificationChannel("reminders"); // the single quiet channel used before 1.2.0
         m.createNotificationChannel(new NotificationChannel(IDS[INFO], "App updates", NotificationManager.IMPORTANCE_DEFAULT));
-        add(c, m, NORMAL, "Normal tasks", R.raw.alert_normal, AudioAttributes.USAGE_NOTIFICATION, 0, 350, 200, 350);
-        add(c, m, IMPORTANT, "Important tasks", R.raw.alert_important, AudioAttributes.USAGE_ALARM, 0, 700, 250, 700, 250, 700);
+        add(c, m, NORMAL, "Normal tasks", "alert_normal", AudioAttributes.USAGE_NOTIFICATION, 0, 350, 200, 350);
+        add(c, m, IMPORTANT, "Important tasks", "alert_important", AudioAttributes.USAGE_ALARM, 0, 700, 250, 700, 250, 700);
         // AlarmService plays the urgent alarm, so its own channel is silent. The second is the backup.
         NotificationChannel ringing = new NotificationChannel(RINGING, "Urgent alarm", NotificationManager.IMPORTANCE_HIGH);
         ringing.setSound(null, null);
@@ -49,18 +49,24 @@ final class Alerts {
         countdown.setSound(null, null);
         countdown.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         m.createNotificationChannel(countdown);
-        add(c, m, URGENT, "Urgent alarm, backup", R.raw.alert_urgent, AudioAttributes.USAGE_ALARM, 0, 900, 300, 900, 300, 900, 300);
+        add(c, m, URGENT, "Urgent alarm, backup", "alert_urgent", AudioAttributes.USAGE_ALARM, 0, 900, 300, 900, 300, 900, 300);
     }
 
-    private static void add(Context c, NotificationManager m, int pri, String name, int sound, int usage, long... buzz) {
-        NotificationChannel ch = new NotificationChannel(IDS[pri], name, NotificationManager.IMPORTANCE_HIGH);
-        ch.setSound(Uri.parse("android.resource://" + c.getPackageName() + "/" + sound),
+    private static void add(Context c, NotificationManager m, int pri, String name, String sound, int usage, long... buzz) {
+        // Until 1.5.3 the sound was a resource number, and a sound added in 1.3.0 gave those numbers to other files.
+        // What was changed by hand in the phone's settings moves to the new channel.
+        NotificationChannel old = m.getNotificationChannel(sound + "_1");
+        boolean own = old != null && (old.getSound() == null || !c.getPackageName().equals(old.getSound().getAuthority()));
+        NotificationChannel ch = new NotificationChannel(IDS[pri], name, old == null ? NotificationManager.IMPORTANCE_HIGH : old.getImportance());
+        ch.setSound(own ? old.getSound() : Uri.parse("android.resource://" + c.getPackageName() + "/raw/" + sound),
                 new AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
         ch.setVibrationPattern(buzz); // also switches vibration on
+        if (old != null && !old.shouldVibrate()) ch.enableVibration(false);
         ch.enableLights(true);
         ch.setLightColor(COLORS[pri]);
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         m.createNotificationChannel(ch);
+        if (old != null) m.deleteNotificationChannel(old.getId());
     }
 
     /** @param actions whether to offer Done and Snooze; tests and timers have no task to finish. */
@@ -151,9 +157,7 @@ final class Alerts {
     /** The sound chosen for important tasks, or null when they were muted in the phone's settings. */
     static Uri importantSound(Context c) {
         NotificationChannel ch = c.getSystemService(NotificationManager.class).getNotificationChannel(IDS[IMPORTANT]);
-        Uri s = ch == null || ch.getImportance() < NotificationManager.IMPORTANCE_DEFAULT ? null : ch.getSound();
-        // The channel keeps the app's own sound as a number, which another version may have given to another file.
-        return s != null && c.getPackageName().equals(s.getAuthority()) ? Uri.parse("android.resource://" + c.getPackageName() + "/" + R.raw.alert_important) : s;
+        return ch == null || ch.getImportance() < NotificationManager.IMPORTANCE_DEFAULT ? null : ch.getSound();
     }
 
     /** An important alert. Silent, because AlarmService makes the sound. */

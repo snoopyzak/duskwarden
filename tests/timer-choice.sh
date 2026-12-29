@@ -17,7 +17,7 @@ if playing; then echo 'the important alert came back'; exit 1; fi; [ "$(adb logc
 dismiss; until_true '! shown alert_note_1' 10; [ "$(js 'S.focusMin')" = 1 ]; echo 'ok: Dismiss clears it, and the minute counts once'
 
 js 'A.focuspri({ p: 1 })' >/dev/null; start_timer 12; adb shell input keyevent HOME
-until_true 'shown alert_normal_1' 25; [ "$(late)" -le 2000 ]; if playing; then echo 'the normal alert used the alarm volume'; exit 1; fi; echo "ok: the normal alert shows, $(late) ms late"
+until_true 'shown alert_normal_2' 25; [ "$(late)" -le 2000 ]; if playing; then echo 'the normal alert used the alarm volume'; exit 1; fi; echo "ok: the normal alert shows, $(late) ms late"
 dismiss
 
 # Several in a row, with the app open: the sound must never be cut short.

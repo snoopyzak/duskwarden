@@ -40,5 +40,5 @@ rings 'the focus timer after them' 120; dismiss; named two; named three; echo 'o
 
 # An urgent alarm keeps ringing when an important alert arrives.
 adb logcat -c; js 'N.test(3)' >/dev/null; adb shell input keyevent HOME; until_true playing 15
-js 'N.test(2)' >/dev/null; until_true 'shown alert_important_1' 15; sleep 6; playing || { sleep 1; playing; }; shown alarm_1; echo 'ok: an important alert does not silence an urgent alarm'
+js 'N.test(2)' >/dev/null; until_true 'shown alert_important_2' 15; sleep 6; playing || { sleep 1; playing; }; shown alarm_1; echo 'ok: an important alert does not silence an urgent alarm'
 no_crash; echo 'ok: no crashes'

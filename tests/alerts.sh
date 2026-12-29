@@ -17,7 +17,7 @@ js 'document.querySelector("#fwelcome .go").click()' >/dev/null
 
 # Phone on silent: important and urgent must still sound.
 adb shell cmd audio set-ringer-mode SILENT 2>/dev/null || true
-js 'N.test(1)' >/dev/null; until_true 'shown alert_normal_1'; echo 'ok: normal alert shows'
+js 'N.test(1)' >/dev/null; until_true 'shown alert_normal_2'; echo 'ok: normal alert shows'
 adb exec-out screencap -p > smoke/alert-1.png
 js 'N.test(2)' >/dev/null; until_true 'playing USAGE_ALARM'; echo 'ok: important alert plays on the alarm stream'
 until_true 'shown alert_note_1'; adb exec-out screencap -p > smoke/alert-2.png; sleep 5
