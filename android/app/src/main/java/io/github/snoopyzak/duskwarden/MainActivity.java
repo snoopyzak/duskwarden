@@ -238,6 +238,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public double focusEnd() {
             return Reminders.focusEnd(MainActivity.this) > 0 ? System.currentTimeMillis() + Reminders.focusLeft(MainActivity.this) : 0;
         }
+        @JavascriptInterface public void focusAlert(int pri) { Store.write(MainActivity.this, Store.FOCUS_ALERT, Integer.toString(pri)); }
         @JavascriptInterface public void testFocus() { Reminders.testFocus(MainActivity.this); }
         @JavascriptInterface public boolean focusRinging() { return Alerts.FOCUS.equals(AlarmService.current); }
         @JavascriptInterface public void dismissFocus() {

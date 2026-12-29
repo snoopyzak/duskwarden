@@ -24,5 +24,5 @@ dismiss() { open_app; until_true '[ "$(js "!document.querySelector(\"#timeup\").
 no_crash() { local all; all=$(adb logcat -d); if grep -E "FATAL EXCEPTION|chromium.*Uncaught|ForegroundService.*Exception" <<<"$all"; then exit 1; fi; }
 install_app() {
   adb install -r smoke/old.apk; adb shell pm grant $P android.permission.POST_NOTIFICATIONS; open_app
-  js 'document.querySelector("#fwelcome .go").click()' >/dev/null
+  js 'document.querySelector("#fwelcome .go").click(); A.focuspri({ p: 3 })' >/dev/null # the full alarm, unless a test chooses another
 }

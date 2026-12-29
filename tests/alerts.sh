@@ -39,7 +39,7 @@ if playing USAGE_ALARM; then echo 'still ringing after Stop'; exit 1; fi; echo '
 
 # Focus: a countdown in the panel with the app closed, then an alarm that comes back until dismissed.
 adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; adb shell am start -W -n $P/.MainActivity; sleep 2
-js 'S.focus = { end: Date.now() + 25000, min: 1 }; syncFocus(); commit()' >/dev/null
+js 'A.focuspri({ p: 3 }); S.focus = { end: Date.now() + 25000, min: 1 }; syncFocus(); commit()' >/dev/null
 until_true 'shown focus_1'; adb shell input keyevent HOME; sleep 1
 adb shell run-as $P kill -9 $(adb shell pidof $P | tr -d '\r'); sleep 1
 until_true 'shown focus_1'; echo 'ok: the countdown comes back after the app is killed'

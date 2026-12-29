@@ -172,7 +172,12 @@ final class Reminders {
             return;
         }
         Alerts.clearCountdown(c);
-        Alerts.show(c, Alerts.FOCUS, "", "Focus complete", "Well done. Take a short break.", Alerts.URGENT, false);
+        int alert = focusAlert(c);
+        if (alert != Alerts.URGENT) { // one alert and done; the urgent alarm keeps the timer until it is dismissed
+            focusDone(c);
+            AlarmService.focusChanged(c, false);
+        }
+        Alerts.show(c, Alerts.FOCUS, "", "Focus complete", "Well done. Take a short break.", alert, false);
     }
 
     private static void focusLate(Context c, long end, String why) {
@@ -180,6 +185,12 @@ final class Reminders {
         Alerts.clearCountdown(c);
         AlarmService.focusChanged(c, false);
         Alerts.show(c, Alerts.FOCUS, "", "Focus ended at " + DateFormat.getTimeFormat(c).format(new Date(end)), why, MainActivity.showing ? Alerts.INFO : Alerts.NORMAL, false);
+    }
+
+    /** How the end of a timer sounds: like a normal, important or urgent task. */
+    static int focusAlert(Context c) {
+        String s = Store.read(c, Store.FOCUS_ALERT, "").trim();
+        return s.equals("1") ? Alerts.NORMAL : s.equals("3") ? Alerts.URGENT : Alerts.IMPORTANT;
     }
 
     static void testFocus(Context c) { focus(c, System.currentTimeMillis() + 5000, 0); }
