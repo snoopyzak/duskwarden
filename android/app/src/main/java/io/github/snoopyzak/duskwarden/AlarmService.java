@@ -23,7 +23,7 @@ import android.util.Log;
  * Runs from the start of a focus timer until its alarm is dismissed, so the phone keeps the app awake
  * and the end is never late. An alarm clock set in Reminders is the second, independent way to ring.
  * It also rings for urgent tasks: a notification's own sound stops as soon as any other app notifies,
- * so the app plays this one itself. The important focus alert plays here too, once, for the same reason.
+ * so the app plays this one itself. Important alerts play here too, once, for the same reason.
  *
  * Everything here runs on the main thread. The service stays in the foreground without a break,
  * because Android may refuse to let it back in while the app is closed.
@@ -31,7 +31,7 @@ import android.util.Log;
 public final class AlarmService extends Service {
     private static final AudioAttributes ALARM = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
-    private static final String RING = "ring", COUNT = "count", ONCE = "focus_once";
+    private static final String RING = "ring", COUNT = "count", ONCE = "once";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** The task that is ringing now, or null. */
     static volatile String current;
@@ -42,7 +42,7 @@ public final class AlarmService extends Service {
     private Intent task;
     private Notification shown;
     private int shownId, round, lastStart;
-    private boolean foreground;
+    private boolean foreground, carrying; // carrying: the service's own notification is an important alert
     private PowerManager.WakeLock awake;
 
     /** Rings. Call on the main thread. */
@@ -71,7 +71,7 @@ public final class AlarmService extends Service {
     }
 
     static void answered(String id) {
-        MAIN.post(() -> { if (live != null && (id.equals(current) || Alerts.FOCUS.equals(id) && ONCE.equals(current))) live.rest(false); });
+        MAIN.post(() -> { if (live != null && (id.equals(current) || ONCE.equals(current) && id.equals(live.taskId()))) live.rest(false); });
     }
 
     /** Stops the ringing but leaves a silent note, for when the app itself is opened. */
@@ -103,6 +103,7 @@ public final class AlarmService extends Service {
     private void rest(boolean started) {
         rounds.removeCallbacksAndMessages(null);
         hush();
+        carrying = false;
         task = null;
         current = null;
         long end = Reminders.focusEnd(this);
@@ -125,6 +126,8 @@ public final class AlarmService extends Service {
         clock.postDelayed(this::tick, Math.min(left, 20_000));
     }
 
+    private String taskId() { return task == null ? null : task.getStringExtra("id"); }
+
     private void show(int id, Notification n) {
         shownId = id;
         shown = n;
@@ -132,13 +135,15 @@ public final class AlarmService extends Service {
         catch (IllegalStateException | SecurityException e) {
             Log.w("Duskwarden", "Alarm service is not in the foreground", e);
             foreground = false;
-            if (current != null) getSystemService(NotificationManager.class).notify(ONCE.equals(current) ? null : current, id, n);
+            if (current != null) getSystemService(NotificationManager.class).notify(taskId(), id, n);
         }
     }
 
     private void ring(Intent details) {
         String id = details.getStringExtra("id");
         if (Alerts.FOCUS.equals(id) && id.equals(current)) { show(shownId, shown); return; }
+        if (details.getBooleanExtra("once", false)) { ringOnce(details); return; }
+        keepNote();
         if (task != null && !id.equals(current)) {
             leaveNote("Also due");
             if (Alerts.FOCUS.equals(current)) Reminders.focusDone(this);
@@ -148,15 +153,7 @@ public final class AlarmService extends Service {
         rounds.removeCallbacksAndMessages(null);
         hush(); // another task may have been ringing with a different sound
         round = 0;
-        if (details.getBooleanExtra("once", false)) {
-            current = ONCE;
-            awake.acquire(30_000);
-            show(Alerts.FOCUS_NOTE_ID, Alerts.focusNote(this, details));
-            sound();
-            long began = SystemClock.elapsedRealtime();
-            if (player != null) player.setOnCompletionListener(p -> onceDone(began));
-            rounds.postDelayed(() -> onceDone(began), 8000); // whatever happens to the sound
-        } else if (Alerts.FOCUS.equals(id)) {
+        if (Alerts.FOCUS.equals(id)) {
             clock.removeCallbacksAndMessages(null);
             awake.acquire((Alerts.FOCUS_RING + Alerts.FOCUS_PAUSE) * Alerts.FOCUS_ROUNDS); // or the phone would sleep through the pauses
             focusRound();
@@ -168,16 +165,52 @@ public final class AlarmService extends Service {
         }
     }
 
+    /** An important alert: it sounds once, in full, and leaves its notification. */
+    private void ringOnce(Intent details) {
+        if (current != null && !ONCE.equals(current)) { // never silence an alarm that waits for an answer
+            show(shownId, shown);
+            Alerts.post(this, details, Alerts.IMPORTANT);
+            return;
+        }
+        if (!details.getStringExtra("id").equals(taskId())) keepNote();
+        rounds.removeCallbacksAndMessages(null);
+        hush();
+        task = details;
+        current = ONCE;
+        awake.acquire(40_000);
+        Notification note = Alerts.note(this, details);
+        if (foreground && Reminders.focusEnd(this) > 0) { // the countdown stays the service's own notification
+            show(shownId, shown);
+            getSystemService(NotificationManager.class).notify(taskId(), Alerts.nextId(), note);
+        } else {
+            show(Alerts.nextId(), note);
+            carrying = foreground;
+            Alerts.showCountdown(this);
+        }
+        tick();
+        sound();
+        long began = SystemClock.elapsedRealtime();
+        if (player != null) player.setOnCompletionListener(p -> onceDone(began));
+        rounds.postDelayed(() -> onceDone(began), player != null ? 30_000 : 8000); // whatever happens to the sound
+    }
+
+    /** Before the service shows something else: an alert it was showing gets a notification of its own. */
+    private void keepNote() {
+        if (carrying) getSystemService(NotificationManager.class).notify(taskId(), Alerts.nextId(), shown);
+        carrying = false;
+    }
+
     /** The alert has sounded. Its notification stays until it is seen. */
     private void onceDone(long began) {
-        Log.i("Duskwarden", "Focus alert played for " + (SystemClock.elapsedRealtime() - began) + " ms");
-        if (Reminders.focusEnd(this) <= 0) stopForeground(STOP_FOREGROUND_DETACH); // or a new timer takes over without a break
+        Log.i("Duskwarden", "Important alert played for " + (SystemClock.elapsedRealtime() - began) + " ms");
+        if (Reminders.focusEnd(this) > 0) keepNote(); // the countdown takes over without a break
+        else if (carrying) stopForeground(STOP_FOREGROUND_DETACH);
         rest(false);
     }
 
     /** A new notification each time, so Android shows it on top again. */
     private void alert() {
-        show((int) (System.currentTimeMillis() / 100), Alerts.urgent(this, task, true));
+        show(Alerts.nextId(), Alerts.urgent(this, task, true));
         sound();
     }
 
@@ -195,7 +228,8 @@ public final class AlarmService extends Service {
         boolean focus = Alerts.FOCUS.equals(current), once = ONCE.equals(current);
         if (player == null && spare == null) {
             try {
-                player = MediaPlayer.create(this, once ? R.raw.alert_important : focus ? R.raw.alert_focus : R.raw.alert_urgent, ALARM, getSystemService(AudioManager.class).generateAudioSessionId());
+                player = once && !Alerts.FOCUS.equals(taskId()) ? MediaPlayer.create(this, Alerts.importantSound(this), null, ALARM, getSystemService(AudioManager.class).generateAudioSessionId())
+                        : MediaPlayer.create(this, once ? R.raw.alert_important : focus ? R.raw.alert_focus : R.raw.alert_urgent, ALARM, getSystemService(AudioManager.class).generateAudioSessionId());
                 if (player != null) {
                     player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
                     player.setOnErrorListener((p, what, extra) -> { hush(); spareSound(); return true; });
@@ -225,7 +259,7 @@ public final class AlarmService extends Service {
     }
 
     private void leaveNote(String why) {
-        if (ONCE.equals(current)) return; // the app itself still shows that the timer ended
+        if (ONCE.equals(current)) return; // it has a notification already
         Alerts.show(this, task.getStringExtra("id"), task.getStringExtra("date"), task.getStringExtra("title"), why, Alerts.INFO, task.getBooleanExtra("actions", false));
     }
 

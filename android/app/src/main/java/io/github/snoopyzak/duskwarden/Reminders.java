@@ -2,6 +2,7 @@ package io.github.snoopyzak.duskwarden;
 
 import android.app.AlarmManager;
 import android.app.KeyguardManager;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -102,7 +103,7 @@ final class Reminders {
             return;
         }
         if (action.equals(STOP)) {
-            if (id.equals(Alerts.FOCUS)) focus(c, 0, 0);
+            if (id.equals(Alerts.FOCUS) && focusLeft(c) < 2000) focus(c, 0, 0); // never a timer started since
             Alerts.cancel(c, id);
             return;
         }
@@ -151,7 +152,7 @@ final class Reminders {
         if (end > 0) {
             Store.write(c, Store.FOCUS, end + " " + (SystemClock.elapsedRealtime() + end - System.currentTimeMillis()) + " " + boot(c));
             setClock(c, end, focusAlarm(c));
-            Alerts.clearFocusNote(c); // from the timer before
+            Alerts.clear(c.getSystemService(NotificationManager.class), Alerts.FOCUS); // from the timer before
         } else focusDone(c);
         if (pausedLeft > 0) Alerts.paused(c, pausedLeft); else Alerts.clearCountdown(c);
         AlarmService.focusChanged(c, end > 0);

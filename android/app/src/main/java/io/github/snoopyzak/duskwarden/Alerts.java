@@ -24,9 +24,9 @@ final class Alerts {
     static final long FOCUS_RING = 30_000, FOCUS_PAUSE = 30_000;
     static final int FOCUS_ROUNDS = 15;
     private static final String COUNTDOWN = "focus_1";
-    static final int COUNTDOWN_ID = 1, FOCUS_NOTE_ID = 2;
+    static final int COUNTDOWN_ID = 1;
     private static final String[] IDS = {"info", "alert_normal_1", "alert_important_1", "alert_urgent_1"};
-    private static final String RINGING = "alarm_1", FOCUS_NOTE = "focus_alert_1";
+    private static final String RINGING = "alarm_1", NOTE = "alert_note_1", TASK = "duskwarden.task";
     private static final int[] COLORS = {0xFF1D7A66, 0xFF1D7A66, 0xFFB07A1E, 0xFFD2502A};
 
     static void createChannels(Context c) {
@@ -40,7 +40,7 @@ final class Alerts {
         ringing.setSound(null, null);
         ringing.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         m.createNotificationChannel(ringing);
-        NotificationChannel note = new NotificationChannel(FOCUS_NOTE, "Focus alert", NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel note = new NotificationChannel(NOTE, "Important alerts on screen", NotificationManager.IMPORTANCE_HIGH);
         note.setSound(null, null); // AlarmService plays it
         note.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         m.createNotificationChannel(note);
@@ -73,10 +73,17 @@ final class Alerts {
             clear(m, id);
             if (AlarmService.start(c, details)) return;
         }
-        if (pri == IMPORTANT && FOCUS.equals(id) && AlarmService.start(c, details.putExtra("once", true))) return;
+        if (pri == IMPORTANT && (FOCUS.equals(id) || m.areNotificationsEnabled() && importantSound(c) != null) && AlarmService.start(c, details.putExtra("once", true))) return;
+        post(c, details, pri);
+    }
+
+    /** A notification that makes its own sound. */
+    static void post(Context c, Intent details, int pri) {
+        String id = details.getStringExtra("id");
+        NotificationManager m = c.getSystemService(NotificationManager.class);
         // Android opens the full-screen alarm only for a new notification, never for one that replaces another.
         clear(m, id);
-        m.notify(id, (int) (System.currentTimeMillis() / 100), pri == URGENT ? urgent(c, details, false) : builder(c, IDS[pri], pri, details).build());
+        m.notify(id, nextId(), pri == URGENT ? urgent(c, details, false) : builder(c, IDS[pri], pri, details).build());
     }
 
     /** The countdown. Android counts down by itself, and AlarmService shows it while the timer runs. */
@@ -117,6 +124,7 @@ final class Alerts {
                 .setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
                 .setCategory(pri >= IMPORTANT ? Notification.CATEGORY_ALARM : Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(true).setContentIntent(open).setAutoCancel(true);
+        b.getExtras().putString(TASK, id);
         if (pri >= IMPORTANT) b.setSubText(FOCUS.equals(id) ? "Focus timer" : pri == URGENT ? "Urgent" : "Important").setColorized(true);
         if (d.getBooleanExtra("actions", false)) b.addAction(action("Done", Reminders.intent(c, Reminders.DONE, id, date, title)))
                 .addAction(action("Snooze 10 min", Reminders.intent(c, Reminders.SNOOZE, id, date, title)));
@@ -135,25 +143,37 @@ final class Alerts {
         return n;
     }
 
-    /** The important focus alert. Silent, because AlarmService makes the sound. */
-    static Notification focusNote(Context c, Intent d) {
+    private static int last;
+
+    /** Android opens and shows an alert on top only when its number is new. */
+    static synchronized int nextId() { return last = Math.max(last + 1, (int) (System.currentTimeMillis() / 100 & 0x7fffffff)); }
+
+    /** The sound chosen for important tasks, or null when they were muted in the phone's settings. */
+    static Uri importantSound(Context c) {
+        NotificationChannel ch = c.getSystemService(NotificationManager.class).getNotificationChannel(IDS[IMPORTANT]);
+        Uri s = ch == null || ch.getImportance() < NotificationManager.IMPORTANCE_DEFAULT ? null : ch.getSound();
+        // The channel keeps the app's own sound as a number, which another version may have given to another file.
+        return s != null && c.getPackageName().equals(s.getAuthority()) ? Uri.parse("android.resource://" + c.getPackageName() + "/" + R.raw.alert_important) : s;
+    }
+
+    /** An important alert. Silent, because AlarmService makes the sound. */
+    static Notification note(Context c, Intent d) {
         createChannels(c);
-        Notification.Builder b = builder(c, FOCUS_NOTE, IMPORTANT, d);
+        String id = d.getStringExtra("id");
+        Notification.Builder b = builder(c, NOTE, IMPORTANT, d).setDeleteIntent(Reminders.intent(c, Reminders.STOP, id, d.getStringExtra("date"), d.getStringExtra("title")));
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         return b.build();
     }
 
-    static void clearFocusNote(Context c) { c.getSystemService(NotificationManager.class).cancel(FOCUS_NOTE_ID); }
-
     /** Clears a task's alert and stops it ringing. */
     static void cancel(Context c, String id) {
         AlarmService.answered(id);
-        if (FOCUS.equals(id)) clearFocusNote(c);
         clear(c.getSystemService(NotificationManager.class), id);
     }
 
-    private static void clear(NotificationManager m, String id) {
-        for (var s : m.getActiveNotifications()) if (id.equals(s.getTag())) m.cancel(id, s.getId());
+    static void clear(NotificationManager m, String id) {
+        for (var s : m.getActiveNotifications()) // one that AlarmService left behind has no tag
+            if (id.equals(s.getTag()) || id.equals(s.getNotification().extras.getString(TASK))) m.cancel(s.getTag(), s.getId());
     }
 
     private static Notification.Action action(String label, PendingIntent p) { return new Notification.Action.Builder(null, label, p).build(); }

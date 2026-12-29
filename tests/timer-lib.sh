@@ -26,3 +26,6 @@ install_app() {
   adb install -r smoke/old.apk; adb shell pm grant $P android.permission.POST_NOTIFICATIONS; open_app
   js 'document.querySelector("#fwelcome .go").click(); A.focuspri({ p: 3 })' >/dev/null # the full alarm, unless a test chooses another
 }
+records() { local all; all=$(adb shell dumpsys notification --noredact | sed -n '/Notification List:/,/^  [A-Z]/p'); grep "NotificationRecord(.*pkg=$P " <<<"$all" || true; }
+shown() { local all; all=$(records); grep -q "channel=$1 " <<<"$all"; }
+played() { adb logcat -d -s Duskwarden:I | sed -n 's/.*alert played for \([0-9]*\) ms.*/\1/p' | head -1; }

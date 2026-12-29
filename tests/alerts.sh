@@ -20,7 +20,7 @@ adb shell cmd audio set-ringer-mode SILENT 2>/dev/null || true
 js 'N.test(1)' >/dev/null; until_true 'shown alert_normal_1'; echo 'ok: normal alert shows'
 adb exec-out screencap -p > smoke/alert-1.png
 js 'N.test(2)' >/dev/null; until_true 'playing USAGE_ALARM'; echo 'ok: important alert plays on the alarm stream'
-until_true 'shown alert_important_1'; adb exec-out screencap -p > smoke/alert-2.png; sleep 5
+until_true 'shown alert_note_1'; adb exec-out screencap -p > smoke/alert-2.png; sleep 5
 
 # Urgent, as a real task on a sleeping phone.
 js 'S.tasks.push(newTask({ id: "urgent", title: "Submit the form", date: today(), time: "00:00", pri: 3, repeat: [] })); commit(); N.test(3)' >/dev/null
