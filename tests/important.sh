@@ -25,6 +25,9 @@ until_true 'playing || [ -n "$(played)" ]' 100; adb shell cmd notification post 
 full 15 'an important task, on silent, in deep sleep, with the app killed,'
 until_true '! serving' 10; [ "$(notes)" = 1 ]; echo 'ok: its notification stays'
 adb shell dumpsys deviceidle unforce >/dev/null; adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; adb shell cmd statusbar expand-notifications; sleep 2; adb exec-out screencap -p > smoke/important-1.png
+adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null; adb pull /data/local/tmp/ui.xml smoke/ui.xml >/dev/null
+# Android only unfolds the top notification, so pull this one open as a person would.
+if ! grep -qi 'text="Done"' smoke/ui.xml; then y=$(grep -oE 'text="Call the bank"[^>]*bounds="[^"]*"' smoke/ui.xml | head -1 | sed -E 's/.*bounds="\[[0-9]+,([0-9]+)\].*/\1/'); adb shell input swipe 500 $((y + 30)) 500 $((y + 430)) 400; sleep 1; fi
 tap Done; until_true '[ "$(notes)" = 0 ]' 10; adb shell cmd statusbar collapse; open_app
 until_true '[ "$(js "isDone(byId(S.tasks, \"one\"), byId(S.tasks, \"one\").date)")" = true ]' 10; echo 'ok: Done finishes the task and clears it'
 
