@@ -26,5 +26,5 @@ for n in 1 2 3; do start_timer 4; until_true '[ -n "$(played)" ]' 20; ms=$(playe
 
 # Changing it while the timer runs counts for that timer.
 start_timer 20; js 'A.focuspri({ p: 3 })' >/dev/null; adb shell input keyevent HOME
-rings 'urgent, chosen while the timer runs' 35; shown alarm_1; dismiss
+rings 'urgent, chosen while the timer runs' 35; until_true 'shown alarm_1' 10; dismiss
 no_crash; echo 'ok: no crashes'
