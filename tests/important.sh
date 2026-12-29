@@ -3,7 +3,9 @@
 . tests/timer-lib.sh important
 install_app
 full() { until_true '[ -n "$(played)" ]' "$1"; local ms; ms=$(played); [ "$ms" -ge 2800 ] && [ "$ms" -le 6000 ] || { echo "it played for $ms ms, not 3 seconds"; exit 1; }; echo "ok: $2 plays in full, $ms ms"; }
-notes() { records | grep -c 'channel=alert_note_1 ' || true; }
+# Android may add a summary of its own (ranker_group) once there are several.
+notes() { records | grep -v 'tag=ranker_group ' | grep -c 'channel=alert_note_1 ' || true; }
+named() { local all; all=$(records); grep -q "tag=$1 .*channel=alert_note_1 " <<<"$all"; }
 task() { js "{ const d = new Date(Date.now() + 75e3); S.tasks.push(newTask({ id: '$1', title: '$2', date: key(d), time: String(d.getHours()).padStart(2, 0) + ':' + String(d.getMinutes()).padStart(2, 0), pri: 2, repeat: [] })); commit(); }" >/dev/null; }
 tap() {
   for _ in $(seq 10); do
@@ -33,8 +35,8 @@ until_true '[ "$(js "isDone(byId(S.tasks, \"one\"), byId(S.tasks, \"one\").date)
 
 # Two at the same minute, in the middle of a focus timer.
 start_timer 110; task two 'Pay the rent'; task three 'Water the plants'; adb shell input keyevent HOME; adb shell input keyevent SLEEP
-full 100 'the last of two at once'; until_true '[ "$(notes)" = 2 ]' 10; serving; echo 'ok: both stay visible, and the timer keeps running'
-rings 'the focus timer after them' 120; dismiss; [ "$(notes)" = 2 ]; echo 'ok: dismissing the timer leaves the reminders'
+full 100 'the last of two at once'; until_true 'named two && named three' 10 || { records; exit 1; }; [ "$(notes)" = 2 ] || { records; exit 1; }; serving; echo 'ok: both stay visible, and the timer keeps running'
+rings 'the focus timer after them' 120; dismiss; named two; named three; echo 'ok: dismissing the timer leaves the reminders'
 
 # An urgent alarm keeps ringing when an important alert arrives.
 adb logcat -c; js 'N.test(3)' >/dev/null; adb shell input keyevent HOME; until_true playing 15

@@ -1,7 +1,7 @@
 # Shared by the timer tests: starting a focus timer and measuring how late it rings.
 set -euo pipefail
 P=io.github.snoopyzak.duskwarden
-trap 'adb logcat -d > smoke/logcat-'"$1"'.txt; adb shell dumpsys activity services io.github.snoopyzak.duskwarden > smoke/services.txt; adb shell dumpsys alarm > smoke/alarm.txt; adb shell dumpsys audio > smoke/audio.txt' EXIT
+trap 'adb logcat -d > smoke/logcat-'"$1"'.txt; adb shell dumpsys activity services io.github.snoopyzak.duskwarden > smoke/services.txt; adb shell dumpsys alarm > smoke/alarm.txt; adb shell dumpsys audio > smoke/audio.txt; adb shell dumpsys notification --noredact > smoke/notifications.txt' EXIT
 js() { node tests/cdp.js "$1"; }
 until_true() { for _ in $(seq "${2:-30}"); do if eval "$1"; then return 0; fi; sleep 1; done; echo "timed out: $1"; adb exec-out screencap -p > smoke/timeout.png; return 1; }
 # These read all the output first: with pipefail, "dumpsys | grep -q" fails when grep quits early.
